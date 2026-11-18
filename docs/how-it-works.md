@@ -29,6 +29,7 @@ What both do:
 - Listen on TCP **47811** (WebSocket) on all interfaces.
 - Create a virtual controller per TV controller. In the default *auto* mode, a Sony controller (vendor `054c` in the TV's controller ID) gets a **DualShock 4** and anything else an **Xbox 360** controller. `--pad` or the tray menu forces one; the choice is saved in `settings.json` next to the log. If the kind changes, the virtual controller is replaced.
 - Map the W3C *standard* gamepad layout onto it. **Share + Options** pressed together become the **Guide** / **PS** button, since the TV keeps the PS button. Button 17 (the DualShock touchpad click, when the TV reports it) becomes the touchpad click, or Back on an Xbox controller.
+- Optionally run your own commands from the **Guide / PS** button: `guide_tap` (short press) and `guide_hold` (held for `guide_hold_seconds`, default 1.5) in `settings.json`. While one is set, the button goes to the command instead of the virtual controller (`"guide_passthrough": true` sends it to both). Handy as a console-style home button: tap for your launcher, hold to close the game.
 - Release every input if the TV goes quiet for 600 ms (app closed, Wi-Fi drop), so nothing stays held down.
 - Forward rumble requests from games back to the TV.
 

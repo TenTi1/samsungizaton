@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Guide/PS button actions.** `guide_tap` and `guide_hold` in settings.json are commands the PC app runs on a short press of the Guide/PS button (or Share + Options) and when it's held for `guide_hold_seconds` (default 1.5). Use them to build a console-style home button, e.g. tap to show your launcher and hold to close the running game. While an action is set, the button isn't passed to the virtual controller, so Steam and the Game Bar don't react to it; `"guide_passthrough": true` passes it anyway.
+- `tests/guide_actions.py`: tap, hold, pass-through and the Share + Options combo, without a virtual controller driver.
+
 ## [0.5.0] - 2026-11-08
 
 ### Added

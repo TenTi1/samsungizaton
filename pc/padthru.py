@@ -23,6 +23,7 @@ import os
 import re
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -240,10 +241,21 @@ def parse_extra(msg):
     return extra or None
 
 
+def run_hook(name, cmd):
+    """Run a user command for a Guide/PS button action (settings "guide_tap" / "guide_hold")."""
+    log.info("%s: running %s", name, cmd)
+    try:
+        subprocess.Popen(cmd, shell=True, creationflags=0x08000000 if IS_WINDOWS else 0)  # CREATE_NO_WINDOW
+    except Exception as e:  # noqa: BLE001
+        log.error("%s failed: %s", name, e)
+
+
 class Pad:
     """One TV controller, mirrored by one virtual controller (Xbox 360 or DualShock 4)."""
 
     def __init__(self, idx, bridge):
+        self.guide_down = None   # when the Guide/PS button went down (Guide button actions)
+        self.guide_fired = False
         self.idx = idx
         self.bridge = bridge
         self.ws = None
@@ -313,6 +325,8 @@ class Pad:
         if 8 in down and 9 in down:
             down -= {8, 9}
             down.add(16)
+        if self._guide_actions(16 in down) and not self.bridge.guide.get("guide_passthrough"):
+            down.discard(16)   # the action owns the button: Steam / Game Bar don't see it
         ax = list(a[:4]) + [0, 0, 0, 0]
         self.device.set_state(
             {BUTTONS[i] for i in down},
@@ -324,16 +338,47 @@ class Pad:
         self.last = time.monotonic()
         self.active = True
 
+    def _guide_actions(self, pressed):
+        """Guide/PS button actions from settings.json: "guide_tap" runs on a short press, "guide_hold"
+        once the button is held "guide_hold_seconds" (default 1.5). Returns True when any is set."""
+        g = self.bridge.guide
+        tap, hold = g.get("guide_tap"), g.get("guide_hold")
+        if not tap and not hold:
+            return False
+        if pressed and self.guide_down is None:
+            started = self.guide_down = time.monotonic()
+            self.guide_fired = False
+            if hold:
+                try:
+                    secs = float(g.get("guide_hold_seconds") or 1.5)
+                except (TypeError, ValueError):
+                    secs = 1.5
+                timer = threading.Timer(secs, self._guide_hold, args=(started,))
+                timer.daemon = True
+                timer.start()
+        elif not pressed and self.guide_down is not None:
+            if not self.guide_fired and tap:
+                run_hook("guide_tap", tap)
+            self.guide_down = None
+        return True
+
+    def _guide_hold(self, started):
+        if self.guide_down == started and not self.guide_fired:
+            self.guide_fired = True
+            run_hook("guide_hold", self.bridge.guide.get("guide_hold"))
+
     def release(self):
         if self.active and self.device is not None:
             self.device.set_state(set(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
         self.active = False
+        self.guide_down = None
 
 
 # ---------------------------------------------------------------- network bridge
 
 class Bridge:
-    def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True):
+    def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True, guide=None):
+        self.guide = guide or {}   # Guide/PS button actions (see Pad._guide_actions)
         self.backend = backend
         self.port = port
         self.debug = debug
@@ -683,7 +728,10 @@ def main():
                 webbrowser.open(getattr(e, "help_url", REPO_URL))
         return 1
 
-    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside)
+    guide = {k: settings.get(k) for k in ("guide_tap", "guide_hold", "guide_hold_seconds", "guide_passthrough")}
+    if guide.get("guide_tap") or guide.get("guide_hold"):
+        log.info("Guide/PS button actions: tap=%s hold=%s", guide.get("guide_tap") or "-", guide.get("guide_hold") or "-")
+    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide)
     started = {"event": threading.Event(), "error": None}
     thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), name="bridge", daemon=True)
     thread.start()
