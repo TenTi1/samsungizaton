@@ -21,7 +21,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0-izaton.4'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.5.0-izaton.5'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -436,8 +436,10 @@ window.onerror = function (msg, src, line, col) {
   var ui = window.PadthruButtons || null;
   var capTest = window.PadthruProbe || null; // not 'probe': that name is the PC probe() above
   if (capTest) capTest.init({
-    send: function (msg) {
+    send: function (msg, summary) {
       if (!send(msg)) { probeQueue.push(msg); if (probeQueue.length > 200) probeQueue.shift(); }
+      // also as a plain log line, so a PC app without probe.log support (the original Padthru) keeps it too
+      if (summary) log('test ' + String(summary).slice(0, 470));
     }
   });
 
