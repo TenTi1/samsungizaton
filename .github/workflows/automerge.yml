@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   merge:
@@ -36,6 +37,12 @@ jobs:
               continue
             fi
             echo "Merging PR $n"
-            gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=merge -f sha="$SHA" \
-              || echo "::warning::PR $n could not be merged (conflict?)"
+            if gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=merge -f sha="$SHA"; then
+              # a merge made with this workflow's token starts no "push" workflows, so start the
+              # release build (build-N, which Izaton.exe updates itself from) explicitly
+              gh api -X POST "repos/$REPO/actions/workflows/release.yml/dispatches" -f ref=main \
+                || echo "::warning::could not start the release build"
+            else
+              echo "::warning::PR $n could not be merged (conflict?)"
+            fi
           done
