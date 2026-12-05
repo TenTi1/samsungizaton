@@ -8,3 +8,4 @@ __pycache__/
 .vscode/
 .idea/
 tools/fake-tv.json
+pc/build_info.py
