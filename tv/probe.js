@@ -15,6 +15,9 @@
  *   Yellow      test tone (1 s, 440 Hz) + Samsung webapis.microphone
  *   Blue/Back   close
  *
+ * The same actions are on-screen buttons (arrows + OK, or a mouse click), for
+ * remotes without color keys.
+ *
  * Plain ES5, like main.js, so it also runs on older TVs.
  */
 (function () {
@@ -24,6 +27,7 @@
   var open = false;
   var mouse = null, mouseTimer = null;
   var lines = [];
+  var ui = window.PadthruButtons || null;
 
   function $(id) { return document.getElementById(id); }
   function has(obj, name) { try { return !!obj && typeof obj[name] !== 'undefined'; } catch (e) { return false; } }
@@ -101,7 +105,8 @@
 
   function onMouseButton(e) {
     report(e.type, { button: e.button, buttons: e.buttons, x: e.clientX, y: e.clientY });
-    if (e.type === 'mousedown' && e.button === 0 && !lockedElement()) requestLock();
+    var onButton = e.target && e.target.tagName === 'BUTTON';
+    if (e.type === 'mousedown' && e.button === 0 && !onButton && !lockedElement()) requestLock();
   }
 
   function onWheel(e) { report('wheel', { dx: e.deltaX, dy: e.deltaY, dz: e.deltaZ, mode: e.deltaMode }); }
@@ -219,8 +224,9 @@
     open = true; lines = []; resetMouse();
     $('probe').className = 'card';
     document.body.className = 'probing';
-    show('Capability test. Type on a keyboard, move and click a mouse.');
-    show('Red: devices · Green: mic · Yellow: tone · Blue/Back: close');
+    show('Klavyede tuşlara bas, mouse\'u gezdir, tıkla, tekerleği çevir.');
+    show('Butonları ◀ ▶ ve OK ile seç (ya da mouse ile tıkla). Back: kapat.');
+    if (ui) ui.reset('probe-buttons');
     handlers.forEach(function (h) { document.addEventListener(h[0], h[1], true); });
     mouseTimer = setInterval(flushMouse, 500);
     features();
@@ -238,6 +244,14 @@
     report('closed', 'test closed');
   }
 
+  function action(act) {
+    if (act === 'close') stop();
+    else if (act === 'devices') listDevices();
+    else if (act === 'mic') micTest();
+    else if (act === 'tone') toneTest();
+    else if (act === 'lock') requestLock();
+  }
+
   // main.js passes every keydown here while the test is open. Returns true when handled.
   function onKey(e) {
     keyEvent(e);
@@ -246,9 +260,13 @@
     else if (c === 403) listDevices();
     else if (c === 404) micTest();
     else if (c === 405) toneTest();
+    else if (ui && c === 13) action(ui.current('probe-buttons'));
+    else if (ui && c >= 37 && c <= 40) ui.move('probe-buttons', c === 37 || c === 38 ? -1 : 1);
     e.preventDefault();
     return true;
   }
+
+  if (ui) ui.onClick('probe-buttons', action);
 
   window.PadthruProbe = {
     init: function (h) { host = h; },

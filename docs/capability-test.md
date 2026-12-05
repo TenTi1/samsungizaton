@@ -6,7 +6,7 @@ Before Padthru can forward a keyboard, a mouse or a headset microphone from the 
 
 1. Start Padthru on the PC as usual and open Padthru on the TV. Wait until the TV shows *Connected to …* (results are kept on the TV until it is).
 2. Plug the keyboard, mouse and headset (USB-C or USB) into the TV.
-3. Press **Blue** on the remote. A panel opens at the bottom of the screen and the mouse pointer appears.
+3. Press **Blue** on the remote, or, on remotes without color keys, press **OK** to show the info panel, pick **Yetenek testi** with the arrows and press **OK** again. A panel opens at the bottom of the screen and the mouse pointer appears. Every action below is also an on-screen button: pick it with the arrows and press **OK**, or click it with the mouse.
 4. Then, in any order:
    - **Type on the keyboard.** Try letters, numbers, arrows, Esc, Tab, Enter, F1–F12, Ctrl/Alt/Shift and the Windows key.
    - **Move the mouse, click (left, right, middle) and scroll.** The first left click asks the TV for **Pointer Lock**: if it works, the pointer disappears and movement keeps counting at the screen edges.

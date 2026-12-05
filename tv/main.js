@@ -392,6 +392,7 @@
   function openSettings() {
     settingsOpen = true; editOctet = ''; draftHdmi = hdmi || hdmiChoices()[0];
     renderSettings(); $('settings').className = 'card';
+    if (ui) ui.reset('set-buttons');
   }
   function closeSettings() { settingsOpen = false; $('settings').className = 'card hidden'; }
   function settingsKey(c) {
@@ -403,6 +404,10 @@
       var ch = hdmiChoices(), pos = ch.indexOf(draftHdmi);
       pos = (pos + (c === 39 ? 1 : ch.length - 1)) % ch.length;
       draftHdmi = ch[pos < 0 ? 0 : pos]; renderSettings();
+    } else if (ui && (c === 38 || c === 40)) {
+      ui.move('set-buttons', c === 40 ? 1 : -1);
+    } else if (c === 13 && ui && ui.current('set-buttons') !== 'save') {
+      settingsKey(ui.current('set-buttons') === 'search' ? 405 : 10009);
     } else if (c === 13) {
       closeSettings();
       if (draftHdmi !== hdmi) showPicture(draftHdmi);
@@ -417,7 +422,8 @@
     }
   }
 
-  /* ---------- capability test (Blue, probe.js) ---------- */
+  /* ---------- capability test (Blue or the on-screen button, probe.js) ---------- */
+  var ui = window.PadthruButtons || null;
   var probe = window.PadthruProbe || null;
   if (probe) probe.init({
     send: function (msg) {
@@ -435,12 +441,34 @@
     if (probe && probe.isOpen()) { probe.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
     if (c === 406 && probe) { probe.toggle(); return; }
+    // On-screen buttons, for remotes without number or color keys: OK shows the panel,
+    // arrows pick a button, OK presses it.
+    if (ui && (c === 13 || (c >= 37 && c <= 40))) {
+      var visible = $('hud').className.indexOf('hidden') < 0;
+      if (!visible) { ui.reset('hud-buttons'); showHud(15000); }
+      else if (c === 13) hudAction(ui.current('hud-buttons'));
+      else { ui.move('hud-buttons', c === 37 || c === 38 ? -1 : 1); showHud(15000); }
+      e.preventDefault();
+      return;
+    }
     if (c >= 49 && c <= 52) { showPicture(c - 48); showHud(3000); }
     else if (c === 403) toggleHud();
     else if (c === 404) openSettings();
     else if (c === 405) usbProbe();
     else if (c === 10009) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
   });
+
+  function hudAction(act) {
+    if (act === 'settings') openSettings();
+    else if (act === 'test') { if (probe) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; probe.toggle(); } }
+    else if (act === 'usb') usbProbe();
+    else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
+  }
+  if (ui) {
+    ui.reset('hud-buttons');
+    ui.onClick('hud-buttons', hudAction);
+    ui.onClick('set-buttons', function (act) { settingsKey(act === 'save' ? 13 : act === 'search' ? 405 : 10009); });
+  }
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { releaseAll(); log('app hidden'); }

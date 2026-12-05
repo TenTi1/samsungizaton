@@ -20,7 +20,7 @@ $wgt = Join-Path $dist 'Padthru.wgt'
 if (Test-Path $wgt) { Remove-Item $wgt }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open($wgt, 'Create')
-foreach ($f in 'config.xml', 'index.html', 'main.js', 'probe.js', 'style.css', 'icon.png') {
+foreach ($f in 'config.xml', 'index.html', 'main.js', 'probe.js', 'ui.js', 'style.css', 'icon.png') {
   [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root "tv\$f"), $f) | Out-Null
 }
 $zip.Dispose()

@@ -13,7 +13,10 @@
   <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
   <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
   <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
-  <div class="keys"><b class="red">Red</b> hide &nbsp; <b class="green">Green</b> settings &nbsp; <b>1–4</b> HDMI input &nbsp; <b class="blue">Blue</b> test &nbsp; <b>Back</b> exit</div>
+  <div class="buttons" id="hud-buttons">
+    <button data-act="settings">Ayarlar</button><button data-act="test">Yetenek testi</button><button data-act="usb">USB testi</button><button data-act="hide">Gizle</button>
+  </div>
+  <div class="keys"><b>◀ ▶</b> seç &nbsp; <b>OK</b> bas &nbsp; <b>1–4</b> HDMI &nbsp; <b>Back</b> çıkış &nbsp; (panel kapalıyken OK açar)</div>
 </div>
 
 <div id="settings" class="card hidden">
@@ -22,14 +25,21 @@
   <div class="hint">Type the last part with the number keys, or press <b class="yellow">Yellow</b> to search automatically.</div>
   <div class="row"><span class="k">HDMI input</span><span class="v" id="set-hdmi">–</span></div>
   <div class="hint">Change with ◀ ▶.</div>
-  <div class="keys"><b>OK</b> save &nbsp; <b>Back</b> cancel</div>
+  <div class="buttons" id="set-buttons">
+    <button data-act="save">Kaydet</button><button data-act="search">Otomatik ara</button><button data-act="cancel">İptal</button>
+  </div>
+  <div class="keys"><b>▲ ▼</b> buton seç &nbsp; <b>OK</b> bas &nbsp; <b>Back</b> iptal</div>
 </div>
 
 <div id="probe" class="card hidden">
-  <div class="title">Capability test</div>
+  <div class="title">Yetenek testi</div>
+  <div class="buttons" id="probe-buttons">
+    <button data-act="devices">Ses cihazları</button><button data-act="mic">Mikrofon testi (5 sn)</button><button data-act="tone">Test sesi</button><button data-act="lock">Pointer Lock dene</button><button data-act="close">Kapat</button>
+  </div>
   <pre id="probe-out"></pre>
 </div>
 
+<script src="ui.js"></script>
 <script src="probe.js"></script>
 <script src="main.js"></script>
 </body>
