@@ -203,6 +203,8 @@ Probably, if it runs Tizen and has Developer Mode. Please open an issue with you
 
 ## Credits
 
+This project started from [labanmne/padthru](https://github.com/labanmne/padthru) by labanmne. Thank you! (MIT license, kept in [LICENSE](LICENSE).)
+
 Padthru stands on the shoulders of:
 - [ViGEmBus / ViGEmClient](https://github.com/nefarius/ViGEmBus) by Benjamin Höglinger-Stelzer, the virtual controller driver on Windows, and the Linux kernel's `uinput` on Linux.
 - [vgamepad](https://github.com/yannbouteiller/vgamepad) by Yann Bouteiller, the Python bindings for ViGEm.
