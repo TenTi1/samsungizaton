@@ -1143,60 +1143,123 @@ def show_pin_windows(icon, pin):
         threading.Thread(target=box, args=(i, screen), daemon=True).start()
 
 
+def enable_dpi_awareness():
+    """Windows: draw the tray menu, the control panel and message boxes at the screen's real
+    resolution. Without this, Windows scales them up as bitmaps at 125 % and more, so they look blurry."""
+    import ctypes
+    try:
+        if ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # per monitor v2 (Win10 1703+)
+            return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # per monitor (Windows 8.1+)
+        return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except (AttributeError, OSError):
+        pass
+
+
+PAD_MODES_SHORT = {"auto": "Automatic", "xbox": "Xbox 360", "playstation": "PS4"}
+
+
+def status_tr(bridge):
+    """(title, detail, level) for the tray and the control panel; level is ok, wait or warn."""
+    if bridge.pairing_pin():
+        pin = bridge.pairing.pin
+        return f"Pairing code: {pin[:3]} {pin[3:]}", "Type this code in Izaton on the TV", "wait"
+    if bridge.desk_pads:
+        return "Paused", f"{', '.join(bridge.desk_pads)} plugged into this PC; the TV waits its turn", "warn"
+    if not bridge.tvs:
+        return "Waiting for the TV", "Open the Izaton app on the TV", "wait"
+    live = [p for p in bridge.pads.values() if p.ws is not None]
+    tv = next(iter(bridge.tvs.values()))
+    kinds = sorted({KIND_NAMES[p.kind] for p in live if p.kind})
+    pads = (f"{len(live)} controller" + ("s" if len(live) != 1 else "") + (f" ({', '.join(kinds)})" if kinds else "")
+            if live else "no controller")
+    return "TV connected", f"{tv} · {pads}", "ok"
+
+
 def run_tray(bridge):
+    """The tray icon: a left click opens the control panel (panel.py), a right click a short menu."""
     import pystray
     from PIL import Image
+    import panel as panel_mod
+    import updater
 
-    image = Image.open(os.path.join(BUNDLE, "assets", "padthru.png"))
+    logo = os.path.join(BUNDLE, "assets", "padthru.png")
+    image = Image.open(logo)
+    upd = {"rel": None, "busy": False}
+    holder = {}
 
-    def toggle_autostart(icon, item):
+    def in_thread(fn, *args):
+        threading.Thread(target=fn, args=args, daemon=True).start()
+
+    def changed():
+        title, _, _ = status_tr(bridge)
+        try:
+            icon.title = f"{APP}: {title}"[:127]
+            icon.update_menu()
+        except Exception:  # noqa: BLE001
+            pass
+        if "panel" in holder:
+            holder["panel"].refresh()
+
+    def notify(text, title=APP):
+        try:
+            icon.notify(text, title)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ---- settings
+    def toggle_autostart():
         try:
             set_autostart(not autostart_enabled())
         except OSError as e:
             message_box(f"Could not change the startup setting:\n{e}", error=True)
 
-    def open_log(icon, item):
+    def set_pad_mode(mode):
+        save_settings(pad=mode)
+        bridge.set_pad_mode(mode)
+
+    def toggle_step_aside():
+        on = not bridge.step_aside
+        save_settings(step_aside=on)
+        bridge.set_step_aside(on)
+
+    def toggle_kbm():
+        on = not bridge.kbm_enabled
+        save_settings(keyboard_mouse=on)
+        bridge.set_kbm_enabled(on)
+
+    def forget_tvs():
+        if message_box("Forget every TV paired with this PC?\n\nWhile pairing is on, each TV then has to pair "
+                       "again with a new code.", yes_no=True):
+            bridge.forget_tvs()
+
+    def open_log():
         try:
             os.startfile(LOG_PATH)
         except OSError:
             pass
 
-    def open_probe(icon, item):
+    def open_probe():
         try:
             os.startfile(PROBE_PATH)
         except OSError:
-            message_box(f"No TV test results yet. Open {APP} on the TV and run the capability test.")
+            message_box(f"No TV test results yet. Open {APP} on the TV and run one of the Tests.")
 
-    def quit_app(icon, item):
+    def quit_app():
+        if "panel" in holder:
+            holder["panel"].stop()
         bridge.stop()
         icon.stop()
 
-    def mode_item(mode):
-        def choose(icon, item):
-            save_settings(pad=mode)
-            bridge.set_pad_mode(mode)
-        return pystray.MenuItem(PAD_MODES[mode], choose, checked=lambda item: bridge.pad_mode == mode, radio=True)
-
-    def forget_tvs(icon, item):
-        if message_box("Forget every TV paired with this PC?\n\nEach TV then has to pair again with a new code.",
-                       yes_no=True):
-            bridge.forget_tvs()
-
-    def toggle_step_aside(icon, item):
-        on = not bridge.step_aside
-        save_settings(step_aside=on)
-        bridge.set_step_aside(on)
-
-    def toggle_kbm(icon, item):
-        on = not bridge.kbm_enabled
-        save_settings(keyboard_mouse=on)
-        bridge.set_kbm_enabled(on)
-
-    # ---- updates (updater.py): tray menu "Check for updates" / "Update to build N"
-    import updater
-    upd = {"rel": None, "busy": False}
-
-    def set_token(icon=None, item=None):
+    # ---- updates (updater.py)
+    def set_token():
         """Asks for the GitHub key the private repository's downloads need. True if one was saved."""
         if not message_box(f"{APP} downloads its updates from your private GitHub repository, so it needs "
                            "a key that can only read it. This is needed once.\n\n"
@@ -1212,7 +1275,7 @@ def run_tray(bridge):
         log.info("update key saved")
         return True
 
-    def check_updates(icon, manual):
+    def check_updates(manual):
         token = load_settings().get("update_token")
         if not token:
             if not manual or not set_token():
@@ -1235,14 +1298,11 @@ def run_tray(bridge):
             return
         log.info("update available: %s (this is build %d)", rel["tag"], updater.BUILD)
         if manual:
-            install_update(icon)
+            install_update()
         elif new:
-            try:
-                icon.notify(f"Build {rel['build']} is ready. Tray menu: Update.", f"{APP} update")
-            except Exception:  # noqa: BLE001
-                pass
+            notify(f"Build {rel['build']} is ready. Click the Izaton icon to install it.", f"{APP} update")
 
-    def install_update(icon):
+    def install_update():
         rel = upd["rel"]
         if rel is None or upd["busy"]:
             return
@@ -1267,72 +1327,89 @@ def run_tray(bridge):
             log.error("update failed: %s", e)
             message_box(f"The update failed:\n{e}", error=True)
             return
-        bridge.stop()
-        icon.stop()
+        quit_app()
 
-    def in_thread(fn, *args):
-        threading.Thread(target=fn, args=args, daemon=True).start()
+    def update_clicked():
+        if upd["rel"]:
+            install_update()
+        else:
+            check_updates(True)
 
-    def update_label(item):
+    def update_menu_label(item=None):
         if upd["busy"]:
             return "Updating…"
         rel = upd["rel"]
         return f"Update to build {rel['build']}" if rel else "Check for updates"
 
-    def update_clicked(icon, item):
-        if upd["rel"]:
-            in_thread(install_update, icon)
-        else:
-            in_thread(check_updates, icon, True)
-
-    def auto_check(icon):
+    def auto_check():
         time.sleep(20)
         while True:
             if load_settings().get("update_token"):
-                check_updates(icon, False)
+                check_updates(False)
             time.sleep(6 * 3600)
 
-    menu = pystray.Menu(
-        pystray.MenuItem(lambda item: bridge.status_text(), None, enabled=False),
-        pystray.MenuItem(lambda item: "This PC: " + (", ".join(local_addresses()[:2]) or "unknown"), None, enabled=False),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem(lambda item: f"Paired TVs: {len(bridge.paired)}", None, enabled=False),
-        pystray.MenuItem("Forget paired TVs", forget_tvs, enabled=lambda item: bool(bridge.paired)),
-        pystray.MenuItem("PC sees the controller as", pystray.Menu(*(mode_item(m) for m in PAD_MODES))),
-        pystray.MenuItem("Keyboard and mouse from the TV", toggle_kbm, checked=lambda item: bridge.kbm_enabled),
-        pystray.MenuItem("Step aside when a controller is plugged into this PC", toggle_step_aside,
-                         checked=lambda item: bridge.step_aside),
-        pystray.MenuItem("Start with Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
-        pystray.MenuItem("Open log", open_log),
-        pystray.MenuItem("Open TV test results", open_probe),
-        pystray.MenuItem(update_label, update_clicked, enabled=lambda item: not upd["busy"]),
-        pystray.MenuItem("Update key…", lambda icon, item: in_thread(set_token)),
-        pystray.MenuItem(lambda item: f"{APP} {VERSION}, build {updater.BUILD or 'dev'}", None, enabled=False),
-        pystray.MenuItem("Help", lambda icon, item: webbrowser.open(REPO_URL)),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem(f"Quit {APP}", quit_app),
-    )
-    icon = pystray.Icon(APP, image, f"{APP}: waiting for the TV app", menu)
+    # ---- the control panel (left click)
+    def panel_state():
+        title, detail, level = status_tr(bridge)
+        rel = upd["rel"]
+        build = updater.BUILD or "dev"
+        if upd["busy"]:
+            update_text, button = "Updating…", "Wait"
+        elif rel:
+            update_text, button = f"Build {rel['build']} is ready", "Update"
+        else:
+            update_text, button = f"Build {build} · " + ("up to date" if load_settings().get("update_token") else "not checked"), "Check"
+        return {
+            "version": f"Version {VERSION} · build {build}",
+            "title": title, "detail": detail, "level": level,
+            "ip": ", ".join(local_addresses()[:1]),
+            "modes": [(m, PAD_MODES_SHORT.get(m, m)) for m in PAD_MODES], "pad_mode": bridge.pad_mode,
+            "step_aside": bridge.step_aside, "kbm": bridge.kbm_enabled, "autostart": autostart_enabled(),
+            "pairing_required": bridge.require_pairing, "paired": len(bridge.paired),
+            "update_text": update_text, "update_button": button, "update_busy": upd["busy"],
+        }
 
-    def changed():
-        try:
-            icon.title = f"{APP}: {bridge.status_text()}"[:127]
-            icon.update_menu()
-        except Exception:  # noqa: BLE001
-            pass
+    actions = {
+        "set_pad_mode": set_pad_mode, "step_aside": toggle_step_aside, "kbm": toggle_kbm,
+        "autostart": toggle_autostart, "forget_tvs": forget_tvs, "update": update_clicked,
+        "open_log": open_log, "open_probe": open_probe, "set_token": set_token,
+        "help": lambda: webbrowser.open(REPO_URL), "quit": quit_app,
+    }
+    try:
+        holder["panel"] = panel_mod.ControlPanel(panel_state, actions, logo)
+        holder["panel"].start()
+    except Exception as e:  # noqa: BLE001  (no tkinter: the right-click menu still has the essentials)
+        log.warning("control panel unavailable: %s", e)
+
+    def open_panel(icon, item):
+        if "panel" in holder:
+            holder["panel"].toggle()
+
+    # ---- the short right-click menu; its bold first item is what a left click does
+    menu = pystray.Menu(
+        pystray.MenuItem("Open control panel", open_panel, default=True, visible=lambda item: "panel" in holder),
+        pystray.MenuItem(lambda item: "● " + status_tr(bridge)[0] + " · " + (", ".join(local_addresses()[:1]) or "no IP"),
+                         None, enabled=False),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Keyboard and mouse from the TV", lambda icon, item: toggle_kbm(), checked=lambda item: bridge.kbm_enabled),
+        pystray.MenuItem(update_menu_label, lambda icon, item: in_thread(update_clicked), enabled=lambda item: not upd["busy"]),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem(f"Quit {APP}", lambda icon, item: quit_app()),
+    )
+    icon = pystray.Icon(APP, image, f"{APP}: waiting for the TV", menu)
 
     bridge.on_change = changed
     bridge.on_pin = lambda pin: show_pin_windows(icon, pin)
 
-    def first_run(icon):
+    def first_run():
         icon.visible = True
         if not os.path.exists(FIRST_RUN_FLAG):
             try:
                 open(FIRST_RUN_FLAG, "w").close()
             except OSError:
                 pass
-            if message_box(f"{APP} is running in the system tray, next to the clock.\n\n"
-                           "Start it automatically when you sign in to Windows?", yes_no=True):
+            if message_box(f"{APP} is running in the system tray, next to the clock. Click its icon to open "
+                           "the control panel.\n\nStart it automatically when you sign in to Windows?", yes_no=True):
                 try:
                     set_autostart(True)
                 except OSError:
@@ -1340,8 +1417,8 @@ def run_tray(bridge):
             changed()
 
     def setup(icon):
-        first_run(icon)
-        threading.Thread(target=auto_check, args=(icon,), daemon=True).start()
+        first_run()
+        threading.Thread(target=auto_check, daemon=True).start()
 
     icon.run(setup=setup)
 
@@ -1383,6 +1460,8 @@ def main():
     ap.add_argument("--updated", action="store_true", help=argparse.SUPPRESS)  # started by the old exe after an update
     args = ap.parse_args()
     console = args.console or not IS_WINDOWS  # no tray on Linux: it runs as a service or in a terminal
+    if IS_WINDOWS:
+        enable_dpi_awareness()
 
     setup_logging(console=console)
     if args.forget_tvs:

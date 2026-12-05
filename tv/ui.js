@@ -13,7 +13,7 @@
 
   function index(id) {
     var b = list(id);
-    for (var i = 0; i < b.length; i++) if (b[i].className.indexOf('focus') >= 0) return i;
+    for (var i = 0; i < b.length; i++) if (/(^| )focus( |$)/.test(b[i].className)) return i;
     return -1;
   }
 
@@ -21,7 +21,10 @@
     var b = list(id);
     if (!b.length) return;
     i = (i % b.length + b.length) % b.length;
-    for (var j = 0; j < b.length; j++) b[j].className = j === i ? 'focus' : '';
+    for (var j = 0; j < b.length; j++) {
+      var cls = b[j].className.replace(/(^| )focus( |$)/g, ' ').replace(/^ +| +$/g, '');
+      b[j].className = j === i ? (cls ? cls + ' focus' : 'focus') : cls;
+    }
   }
 
   window.PadthruButtons = {

@@ -224,8 +224,8 @@
     open = true; lines = []; resetMouse();
     $('probe').className = 'card';
     document.body.className = 'probing';
-    show('Klavyede tuşlara bas, mouse\'u gezdir, tıkla, tekerleği çevir.');
-    show('Butonları ◀ ▶ ve OK ile seç (ya da mouse ile tıkla). Back: kapat.');
+    show('Press keys on the keyboard, move the mouse, click, turn the wheel.');
+    show('Pick a button with ◀ ▶ and OK (or click it). Back: close.');
     if (ui) ui.reset('probe-buttons');
     handlers.forEach(function (h) { document.addEventListener(h[0], h[1], true); });
     mouseTimer = setInterval(flushMouse, 500);
