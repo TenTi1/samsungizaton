@@ -2,7 +2,9 @@
   <img src="tv/icon.png" width="112" alt="Padthru icon">
 </p>
 
-<h1 align="center">Padthru</h1>
+<h1 align="center">Izaton</h1>
+
+<p align="center"><i>Started from <a href="https://github.com/labanmne/padthru">Padthru</a>. The text below still describes Padthru and is being updated.</i></p>
 
 <p align="center">
   <b>Play PC games on your Samsung TV with the controller that's already paired to the TV.</b><br>
@@ -120,6 +122,8 @@ If the picture shows the wrong input, press **1–4** on the remote once; Padthr
 | **Red** | Show or hide the info panel |
 | **Green** | Settings: PC address and HDMI input |
 | **Yellow** | Test whether the TV lets apps reach a USB controller directly (the result goes to the PC's log) |
+| **OK, arrows** | On-screen buttons (settings, capability test, USB test, hide), for remotes without color keys |
+| **Blue** | Capability test: keyboard, mouse, Pointer Lock, headset and microphone ([details](docs/capability-test.md)) |
 | **Back** | Exit Padthru |
 
 On remotes without number or color keys, press the **123** button to bring up the on-screen keypad.

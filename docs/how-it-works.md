@@ -47,6 +47,7 @@ Discovery: `GET http://<pc>:47811/padthru` returns `{"padthru": 1, "v": "0.3.0",
 | TV → PC | `{"i": 0, "gone": 1}` | Controller disconnected; release its inputs. |
 | PC → TV | `{"r": [0, large, small]}` | Rumble for controller 0, motor strengths 0–255. |
 | TV → PC | `{"log": "..."}` | Diagnostic line, written to the PC log. |
+| TV → PC | `{"probe": {"test": "keydown", "t": 0, "data": {..}}}` | One result of the capability test (Blue), written as a JSON line to `probe.log`. |
 | TV → PC / PC → TV | `{"ping": t}` / `{"pong": t}` | Round-trip check. |
 
 ## Files
@@ -55,6 +56,7 @@ Discovery: `GET http://<pc>:47811/padthru` returns `{"padthru": 1, "v": "0.3.0",
 |---|---|
 | `tv/config.xml` | Tizen manifest (package `PadthruApp`, privileges) |
 | `tv/main.js` | Everything the TV app does |
+| `tv/probe.js` | Capability test (Blue): keyboard, mouse, Pointer Lock, microphone ([docs](capability-test.md)) |
 | `pc/padthru.py` | The PC app: network, controller mapping, tray (Windows) |
 | `pc/vpad_windows.py`, `pc/vpad_linux.py` | Virtual controller backends |
 | `pc/vendor/vgamepad` | Vendored vgamepad 0.2.0 (see below) |

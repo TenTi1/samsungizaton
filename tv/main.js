@@ -6,12 +6,22 @@
  * their state to the Padthru PC app over a WebSocket. The PC app turns that into
  * a virtual DualShock 4 or Xbox 360 controller.
  *
- * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Back = exit.
+ * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Blue = capability
+ * test (keyboard, mouse, microphone; see probe.js), Back = exit.
  */
+// Any script error is shown on screen (and sent to the PC log once connected), so a
+// problem on a real TV can be read off a photo instead of failing silently.
+window.onerror = function (msg, src, line, col) {
+  var t = 'JS error: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + line + ':' + col + ')';
+  try { var el = document.getElementById('err'); el.textContent = t; el.style.display = 'block'; } catch (e) {}
+  try { if (window.padthruLog) window.padthruLog(t); } catch (e) {}
+  return false;
+};
+
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0';
+  var VERSION = '0.5.0-izaton.5'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -32,6 +42,7 @@
   var pads = {}, rumble = {}, pcKind = {};
   var hudTimer = null, settingsOpen = false, editOctet = '', draftHdmi = 0;
   var logQueue = [];
+  var probeQueue = [];    // capability test results waiting for the PC
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -48,6 +59,7 @@
     if (link && link.readyState === 1) { try { link.send(JSON.stringify(obj)); return true; } catch (e) {} }
     return false;
   }
+  window.padthruLog = function (m) { log(m); };
   function log(msg) {
     msg = new Date().toISOString().slice(11, 23) + ' ' + msg;
     if (!send({ log: msg })) { logQueue.push(msg); if (logQueue.length > 40) logQueue.shift(); }
@@ -152,6 +164,7 @@
     failures = 0; scanning = false; connecting = false;
     text('pc', 'Connected to ' + pcName, 'ok'); showHud(4000);
     while (logQueue.length) send({ log: logQueue.shift() });
+    while (probeQueue.length) send(probeQueue.shift());
     for (var k in pads) pads[k].sent = 0; // resend full state
     ws.onmessage = function (ev) {
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -242,7 +255,7 @@
           if (queue.length) next();
           else if (active === 0) {
             scanning = false;
-            text('pc', 'PC not found. Is Padthru running on your PC? Retrying…', 'bad');
+            text('pc', 'PC not found. Is Izaton running on your PC? Retrying…', 'bad');
             setTimeout(connect, 5000);
           }
         });
@@ -389,6 +402,7 @@
   function openSettings() {
     settingsOpen = true; editOctet = ''; draftHdmi = hdmi || hdmiChoices()[0];
     renderSettings(); $('settings').className = 'card';
+    if (ui) ui.reset('set-buttons');
   }
   function closeSettings() { settingsOpen = false; $('settings').className = 'card hidden'; }
   function settingsKey(c) {
@@ -400,6 +414,10 @@
       var ch = hdmiChoices(), pos = ch.indexOf(draftHdmi);
       pos = (pos + (c === 39 ? 1 : ch.length - 1)) % ch.length;
       draftHdmi = ch[pos < 0 ? 0 : pos]; renderSettings();
+    } else if (ui && (c === 38 || c === 40)) {
+      ui.move('set-buttons', c === 40 ? 1 : -1);
+    } else if (c === 13 && ui && ui.current('set-buttons') !== 'save') {
+      settingsKey(ui.current('set-buttons') === 'search' ? 405 : 10009);
     } else if (c === 13) {
       closeSettings();
       if (draftHdmi !== hdmi) showPicture(draftHdmi);
@@ -414,20 +432,55 @@
     }
   }
 
+  /* ---------- capability test (Blue or the on-screen button, probe.js) ---------- */
+  var ui = window.PadthruButtons || null;
+  var capTest = window.PadthruProbe || null; // not 'probe': that name is the PC probe() above
+  if (capTest) capTest.init({
+    send: function (msg, summary) {
+      if (!send(msg)) { probeQueue.push(msg); if (probeQueue.length > 200) probeQueue.shift(); }
+      // also as a plain log line, so a PC app without probe.log support (the original Padthru) keeps it too
+      if (summary) log('test ' + String(summary).slice(0, 470));
+    }
+  });
+
   /* ---------- remote control ---------- */
-  ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow'].forEach(function (k) {
+  ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
   });
 
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
+    if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
+    if (c === 406 && capTest) { capTest.toggle(); return; }
+    // On-screen buttons, for remotes without number or color keys: OK shows the panel,
+    // arrows pick a button, OK presses it.
+    if (ui && (c === 13 || (c >= 37 && c <= 40))) {
+      var visible = $('hud').className.indexOf('hidden') < 0;
+      if (!visible) { ui.reset('hud-buttons'); showHud(15000); }
+      else if (c === 13) hudAction(ui.current('hud-buttons'));
+      else { ui.move('hud-buttons', c === 37 || c === 38 ? -1 : 1); showHud(15000); }
+      e.preventDefault();
+      return;
+    }
     if (c >= 49 && c <= 52) { showPicture(c - 48); showHud(3000); }
     else if (c === 403) toggleHud();
     else if (c === 404) openSettings();
     else if (c === 405) usbProbe();
     else if (c === 10009) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
   });
+
+  function hudAction(act) {
+    if (act === 'settings') openSettings();
+    else if (act === 'test') { if (capTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; capTest.toggle(); } }
+    else if (act === 'usb') usbProbe();
+    else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
+  }
+  if (ui) {
+    ui.reset('hud-buttons');
+    ui.onClick('hud-buttons', hudAction);
+    ui.onClick('set-buttons', function (act) { settingsKey(act === 'save' ? 13 : act === 'search' ? 405 : 10009); });
+  }
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { releaseAll(); log('app hidden'); }

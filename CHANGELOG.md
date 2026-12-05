@@ -4,7 +4,13 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## [Unreleased]
 
+### Changed
+- **New name: Izaton.** This project started from [Padthru](https://github.com/labanmne/padthru). The Windows app is now `Izaton.exe` and keeps its log, settings and test results in `%LOCALAPPDATA%\Izaton` (Linux: `~/.local/state/izaton`). The TV app is `Izaton.wgt`, a separate app on the TV (package `IzatonApp1`), so it installs next to an old Padthru instead of replacing it. The network protocol and port 47811 are unchanged, so don't run Izaton and Padthru on the same PC at once.
+
 ### Added
+- **TV capability test (Blue on the remote).** A first step toward keyboard, mouse, headset and microphone support: the TV app reports which keyboard keys reach it, mouse buttons, wheel and movement, whether Pointer Lock works, the audio devices it can see (a USB headset, for example), a 5-second microphone level test through `getUserMedia`, a test tone, and Samsung's `webapis.microphone`. Results go to `probe.log` next to the PC log (tray menu *Open TV test results*). The TV app now asks for the mouse (`pointing-device-support`), turns off the right-click floating menu, and requests the `mediacapture` and Samsung `microphone` privileges. See [docs/capability-test.md](docs/capability-test.md).
+- **On-screen buttons** for remotes without number or color keys: OK shows the info panel, the arrows pick a button (settings, capability test, USB test, hide), OK presses it; a mouse can click them. The settings and the capability test have their own buttons too (`tv/ui.js`).
+- `tests/probe_log.py`.
 - **Guide/PS button actions.** `guide_tap` and `guide_hold` in settings.json are commands the PC app runs on a short press of the Guide/PS button (or Share + Options) and when it's held for `guide_hold_seconds` (default 1.5). Use them to build a console-style home button, e.g. tap to show your launcher and hold to close the running game. While an action is set, the button isn't passed to the virtual controller, so Steam and the Game Bar don't react to it; `"guide_passthrough": true` passes it anyway.
 - `tests/guide_actions.py`: tap, hold, pass-through and the Share + Options combo, without a virtual controller driver.
 
