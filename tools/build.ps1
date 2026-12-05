@@ -20,7 +20,7 @@ $wgt = Join-Path $dist 'Izaton.wgt'
 if (Test-Path $wgt) { Remove-Item $wgt }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open($wgt, 'Create')
-foreach ($f in 'config.xml', 'index.html', 'boot.js', 'securelink.js', 'main.js', 'probe.js', 'ui.js', 'style.css', 'icon.png') {
+foreach ($f in 'config.xml', 'index.html', 'boot.js', 'securelink.js', 'main.js', 'probe.js', 'ui.js', 'kbm.js', 'style.css', 'icon.png') {
   [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root "tv\$f"), $f) | Out-Null
 }
 $zip.Dispose()
@@ -32,7 +32,7 @@ $work = Join-Path $root 'build'
 python -m PyInstaller --noconfirm --clean --onefile --windowed --name Izaton `
   --icon (Join-Path $pc 'assets\padthru.ico') `
   --paths (Join-Path $pc 'vendor') `
-  --hidden-import pystray._win32 --exclude-module vpad_linux `
+  --hidden-import pystray._win32 --exclude-module vpad_linux --exclude-module kbm_linux `
   --add-data "$(Join-Path $pc 'assets\padthru.png');assets" `
   --add-data "$(Join-Path $root 'tv');tv" `
   --add-data "$(Join-Path $pc 'vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll');vgamepad\win\vigem\client\x64" `

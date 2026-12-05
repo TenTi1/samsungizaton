@@ -18,7 +18,7 @@
   <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
   <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
   <div class="buttons" id="hud-buttons">
-    <button data-act="settings">Ayarlar</button><button data-act="test">Yetenek testi</button><button data-act="usb">USB testi</button><button data-act="update">Güncelle</button><button data-act="hide">Gizle</button>
+    <button data-act="kbm">Klavye/Mouse</button><button data-act="settings">Ayarlar</button><button data-act="test">Yetenek testi</button><button data-act="usb">USB testi</button><button data-act="update">Güncelle</button><button data-act="hide">Gizle</button>
   </div>
   <div class="keys"><b>◀ ▶</b> seç &nbsp; <b>OK</b> bas &nbsp; <b>1–4</b> HDMI &nbsp; <b>Back</b> çıkış &nbsp; (panel kapalıyken OK açar)</div>
 </div>
@@ -34,6 +34,8 @@
   </div>
   <div class="keys"><b>▲ ▼</b> buton seç &nbsp; <b>OK</b> bas &nbsp; <b>Back</b> iptal</div>
 </div>
+
+<div id="kbm-bar" class="kbm-bar hidden">Klavye/Mouse açık · fareyi kilitlemek için tıkla · çıkmak için kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut</div>
 
 <div id="probe" class="card hidden">
   <div class="title">Yetenek testi</div>
@@ -60,6 +62,6 @@ window.onerror = function (msg, src, line, col) {
 </script>
 <!-- The app's own files: boot.js runs these, or the newer copy the paired PC sent (see boot.js).
      The PC sends what's between the izaton:app markers, the stylesheet and these scripts. -->
-<script src="boot.js" data-scripts="securelink.js ui.js probe.js main.js"></script>
+<script src="boot.js" data-scripts="securelink.js ui.js probe.js kbm.js main.js"></script>
 </body>
 </html>

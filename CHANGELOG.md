@@ -5,6 +5,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## [Unreleased]
 
 ### Added
+- **Keyboard and mouse from the TV.** A keyboard and mouse plugged into the TV now work on the PC. Press **Klavye/Mouse** on screen; the first click locks the mouse to the app (Pointer Lock), then keys, buttons, the wheel and mouse movement go to the PC, which types and moves through a virtual keyboard and mouse (Windows `SendInput` with scan codes, so it doesn't depend on the PC's keyboard layout; Linux `uinput`). Leave with **Back** on the remote or by holding **Esc** for 2 seconds; a short Esc still reaches the PC. Held keys and buttons are let go when the mode ends or the TV leaves. The tray menu item *Keyboard and mouse from the TV* (settings.json `"keyboard_mouse"`) turns it off. Windows won't let a normal app type into a program that runs as administrator. `tests/keyboard_mouse.py`.
+### Added
 - **The PC updates the TV app.** A Samsung TV won't let a sideloaded app reinstall itself, so `Izaton.wgt` is now a shell (`tv/boot.js`) around the app. Right after sign-in the PC says which TV app version it has; a TV that runs another one asks for it, gets the files over the paired, encrypted link, checks their SHA-256 fingerprint, keeps them and restarts with them. Right after starting, or with no controller in use, this happens by itself; otherwise the TV shows that an update is ready. **Güncelle** on screen checks right away. A copy from the PC that fails to start is thrown away and the installed files run again. So updating `Izaton.exe` updates the TV too; reinstall `Izaton.wgt` only when its privileges or icon change. `--tv-app FOLDER` sends a TV app from a folder (for development).
 
 ### Changed

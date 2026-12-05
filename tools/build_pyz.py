@@ -57,7 +57,7 @@ def main():
 
     wheel = get_wheel(args.wheel, os.path.join(ROOT, "build", "cache"))
     with tempfile.TemporaryDirectory() as tmp:
-        for name in ("padthru.py", "securelink.py", "vpad_linux.py"):
+        for name in ("padthru.py", "securelink.py", "vpad_linux.py", "kbm_linux.py", "keymap.py"):
             shutil.copy(os.path.join(ROOT, "pc", name), tmp)
         # the TV app, which the PC sends to paired TVs that run another version (tv/boot.js)
         shutil.copytree(os.path.join(ROOT, "tv"), os.path.join(tmp, "tv"),

@@ -34,6 +34,9 @@ jobs:
           python -m pip install --quiet "websockets>=12,<13"
           python -I tests/probe_log.py
 
+      - name: Keyboard and mouse from the TV
+        run: python -I tests/keyboard_mouse.py
+
       - name: Build padthru-linux.pyz
         run: python tools/build_pyz.py
 

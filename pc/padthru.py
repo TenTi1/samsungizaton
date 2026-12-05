@@ -205,6 +205,22 @@ def pad_kind(mode, tv_id):
     return "playstation" if is_playstation(tv_id) else "xbox"
 
 
+def load_kbm():
+    """Factory for this OS's virtual keyboard and mouse (keyboard and mouse plugged into the TV)."""
+    if IS_WINDOWS:
+        from kbm_windows import KeyboardMouse
+    else:
+        from kbm_linux import KeyboardMouse
+    return KeyboardMouse
+
+
+def as_int(v, limit):
+    """A whole number from the TV, clamped to +-limit (0 for anything else)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return 0
+    return int(max(-limit, min(limit, v)))
+
+
 def load_backend():
     """The module that creates virtual controllers on this OS."""
     if IS_WINDOWS:
@@ -531,6 +547,12 @@ class Bridge:
         self.on_pin = self.show_pin_in_log
         self.links = {}  # websocket -> Link
         self.backend = backend
+        # Keyboard and mouse plugged into the TV: one virtual keyboard/mouse, made on first use.
+        self.kbm_enabled = settings.get("keyboard_mouse", True) is not False
+        self.kbm_factory = None   # set to load_kbm() by main(); tests set their own
+        self.kbm = None
+        self.kbm_owner = None     # the TV websocket that last sent keyboard/mouse input
+        self.kbm_error_at = 0.0
         self.port = port
         self.debug = debug
         self.pad_mode = pad_mode
@@ -861,6 +883,9 @@ class Bridge:
                     if link.channel is not None and link.app == "padthru-tv":
                         await self.send_app(ws, link)
                     continue
+                if any(k in msg for k in ("kb", "mm", "mb", "mw", "kr")):
+                    self.keyboard_mouse(ws, msg)
+                    continue
                 idx = msg.get("i")
                 if not isinstance(idx, int) or not 0 <= idx <= 3:
                     continue
@@ -904,7 +929,65 @@ class Bridge:
                 if p.ws is ws:
                     p.ws = None
                     p.release()
+            if self.kbm_owner is ws:
+                self.release_kbm()
             self.on_change()
+
+    def keyboard_mouse(self, ws, msg):
+        """Keyboard and mouse plugged into the TV:
+        {"kb": [code, 1|0]}   a key (KeyboardEvent.code) went down / up
+        {"mm": [dx, dy]}      relative mouse movement in pixels
+        {"mb": [button, 1|0]} mouse button (MouseEvent.button) down / up
+        {"mw": [dy, dx]}      wheel, in notches (+dy = towards the user)
+        {"kr": 1}             release every key and button (the TV left keyboard/mouse mode)"""
+        if not self.kbm_enabled or self.desk_pads:
+            return
+        if self.kbm is None:
+            try:
+                self.kbm = (self.kbm_factory or load_kbm())()
+                log.info("virtual keyboard and mouse created")
+            except Exception as e:  # noqa: BLE001
+                now = time.monotonic()
+                if now - self.kbm_error_at > 5:
+                    self.kbm_error_at = now
+                    log.error("cannot create the virtual keyboard and mouse: %s", e)
+                return
+        self.kbm_owner = ws
+        kbm = self.kbm
+        try:
+            kb = msg.get("kb")
+            if isinstance(kb, list) and len(kb) == 2 and isinstance(kb[0], str):
+                kbm.key(kb[0][:32], bool(kb[1]))
+                if self.debug:
+                    log.info("key %s %s", kb[0][:32], "down" if kb[1] else "up")
+            mm = msg.get("mm")
+            if isinstance(mm, list) and len(mm) == 2:
+                kbm.move(as_int(mm[0], 4000), as_int(mm[1], 4000))
+            mb = msg.get("mb")
+            if isinstance(mb, list) and len(mb) == 2:
+                kbm.button(as_int(mb[0], 9), bool(mb[1]))
+            mw = msg.get("mw")
+            if isinstance(mw, list) and mw:
+                kbm.wheel(as_int(mw[0], 20), as_int(mw[1], 20) if len(mw) > 1 else 0)
+            if msg.get("kr"):
+                kbm.release_all()
+        except Exception as e:  # noqa: BLE001
+            log.error("keyboard/mouse input failed: %s", e)
+
+    def release_kbm(self):
+        if self.kbm is not None:
+            try:
+                self.kbm.release_all()
+            except Exception:  # noqa: BLE001
+                pass
+        self.kbm_owner = None
+
+    def set_kbm_enabled(self, on):
+        """Turn keyboard and mouse from the TV on or off (any thread)."""
+        self.kbm_enabled = bool(on)
+        log.info("keyboard and mouse from the TV: %s", "on" if on else "off")
+        if self.loop is not None and not on:
+            self.loop.call_soon_threadsafe(self.release_kbm)
 
     async def watchdog(self):
         while not self.stop_event.is_set():
@@ -1091,6 +1174,11 @@ def run_tray(bridge):
         save_settings(step_aside=on)
         bridge.set_step_aside(on)
 
+    def toggle_kbm(icon, item):
+        on = not bridge.kbm_enabled
+        save_settings(keyboard_mouse=on)
+        bridge.set_kbm_enabled(on)
+
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: bridge.status_text(), None, enabled=False),
         pystray.MenuItem(lambda item: "This PC: " + (", ".join(local_addresses()[:2]) or "unknown"), None, enabled=False),
@@ -1098,6 +1186,7 @@ def run_tray(bridge):
         pystray.MenuItem(lambda item: f"Paired TVs: {len(bridge.paired)}", None, enabled=False),
         pystray.MenuItem("Forget paired TVs", forget_tvs, enabled=lambda item: bool(bridge.paired)),
         pystray.MenuItem("PC sees the controller as", pystray.Menu(*(mode_item(m) for m in PAD_MODES))),
+        pystray.MenuItem("Keyboard and mouse from the TV", toggle_kbm, checked=lambda item: bridge.kbm_enabled),
         pystray.MenuItem("Step aside when a controller is plugged into this PC", toggle_step_aside,
                          checked=lambda item: bridge.step_aside),
         pystray.MenuItem("Start with Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
