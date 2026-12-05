@@ -29,7 +29,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.7'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.8'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -86,7 +86,9 @@ window.onerror = function (msg, src, line, col) {
     if (msg) showHud(ms ? ms + 1000 : 0);
   }
   function send(obj) {
-    if (link && channel && link.readyState === 1) { try { link.send(channel.seal(JSON.stringify(obj))); return true; } catch (e) {} }
+    if (link && link.readyState === 1) {
+      try { link.send(channel ? channel.seal(JSON.stringify(obj)) : JSON.stringify(obj)); return true; } catch (e) {}
+    }
     return false;
   }
   window.padthruLog = function (m) { log(m); };
@@ -209,6 +211,7 @@ window.onerror = function (msg, src, line, col) {
       text('pc', msg, 'bad'); showHud(0);
       setTimeout(connect, retryMs);
     };
+    if (hello.sec === 'off') { done = true; connected(ws, addr, null); return; } // the PC doesn't ask for pairing
     if (!pcId || !nPc || (hello.sec !== 'auth' && hello.sec !== 'pair')) {
       if (hello.sec === 'locked') giveUp('Pairing is paused on ' + pcName + ' after too many wrong codes. Try again later.', 60000);
       else giveUp('Padthru on ' + pcName + ' is too old for a secure link. Please update the PC app.', 15000);
@@ -235,6 +238,7 @@ window.onerror = function (msg, src, line, col) {
 
     ws.onmessage = function (ev) {
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.sec === 'off') { done = true; closePairing(); connected(ws, addr, null); return; }
       if (m.sec === 'pair') { store.set('key.' + pcHex, ''); startPairing(); return; }
       if (m.sec === 'locked') { giveUp('Pairing is paused on ' + pcName + ' after too many wrong codes. Try again later.', 60000); return; }
       if (m.pake && pake) {
@@ -270,14 +274,20 @@ window.onerror = function (msg, src, line, col) {
 
   function connected(ws, addr, ch) {
     link = ws; channel = ch; connecting = false; appOffer = null; updating = false;
-    text('pc', 'Connected to ' + pcName + ' (paired, encrypted)', 'ok'); showHud(4000);
+    text('pc', 'Connected to ' + pcName + (ch ? ' (paired, encrypted)' : ''), 'ok'); showHud(4000);
     while (logQueue.length) send({ log: logQueue.shift() });
     while (probeQueue.length) send(probeQueue.shift());
     for (var k in pads) pads[k].sent = 0; // resend full state
     ws.onmessage = function (ev) {
-      if (typeof ev.data === 'string') return; // only encrypted messages count now
-      var t = ch.open(ev.data);
-      if (t === null) return;                   // forged, damaged or replayed
+      var t;
+      if (ch) {
+        if (typeof ev.data === 'string') return; // only encrypted messages count now
+        t = ch.open(ev.data);
+        if (t === null) return;                   // forged, damaged or replayed
+      } else {
+        if (typeof ev.data !== 'string') return;  // pairing off: plain JSON
+        t = ev.data;
+      }
       var m; try { m = JSON.parse(t); } catch (e) { return; }
       if (m.r) rumble[m.r[0]] = [m.r[1] / 255, m.r[2] / 255];
       if (m.k) { pcKind[m.k[0]] = m.k[1]; showPad(m.k[0]); }
@@ -291,7 +301,7 @@ window.onerror = function (msg, src, line, col) {
       text('pc', 'Lost connection to ' + pcName + ', reconnecting…', 'bad'); showHud(10000);
       setTimeout(connect, 1000);
     };
-    log('connected to ' + addr + ' (TV app ' + VERSION + ', encrypted)');
+    log('connected to ' + addr + ' (TV app ' + VERSION + (ch ? ', encrypted)' : ', pairing off, not encrypted)'));
   }
 
   /* ---------- pairing screen ---------- */

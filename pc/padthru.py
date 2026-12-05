@@ -12,6 +12,8 @@ DualShock 4, anything else a virtual Xbox 360 controller (changeable).
     --step-aside on|off              while a controller is plugged into this PC itself, unplug the
                                      virtual ones and ignore the TV (default: on, saved from the tray)
     --forget-tvs                     forget every paired TV (each has to pair again with a new code)
+    --require-pairing                pair each TV with a code and encrypt the link (off for now while the
+                                     app is being developed; "require_pairing": true in settings.json)
     --allow-unpaired                 also accept TV/box apps that can't pair (old versions): unencrypted,
                                      anyone on the network can send input. For testing only.
     --console                        Windows: no tray, log to the console
@@ -513,7 +515,10 @@ class Pairing:
 
 class Bridge:
     def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True, guide=None, allow_unpaired=False,
-                 tv_app=None):
+                 tv_app=None, require_pairing=True):
+        # require_pairing off: TVs connect without a code, unencrypted, unless they are already paired
+        # (those keep signing in, encrypted). The app turns it off by default during development.
+        self.require_pairing = require_pairing
         self.tv_app = tv_app       # folder with the TV app files to send to TVs (None: the bundled ones)
         self.guide = guide or {}   # Guide/PS button actions (see Pad._guide_actions)
         # Pairing: a TV that isn't paired yet gets a code shown on this PC (on_pin), which
@@ -630,10 +635,10 @@ class Bridge:
             n_tv = securelink.unhex(hello.get("n"), securelink.NONCE_LEN)
             what = f"{CONTROLLER_APPS[app]} at {link.peer} ({app} {hello.get('v')})"
             if tv_id is None or n_tv is None:
-                if self.allow_unpaired:
+                if self.allow_unpaired or not self.require_pairing:
                     reply["sec"] = "off"
                     await ws.send(json.dumps(reply))
-                    log.warning("%s can't pair: accepting it UNENCRYPTED (--allow-unpaired)", what)
+                    log.warning("%s can't pair: accepting it UNENCRYPTED", what)
                     self.signed_in(ws, link, hello)
                 else:
                     reply["sec"] = "required"
@@ -645,6 +650,11 @@ class Bridge:
             reply.update(id=self.pc_id.hex(), n=n_pc.hex())
             if tv_id.hex() in self.paired:
                 reply["sec"] = "auth"
+            elif not self.require_pairing:
+                reply["sec"] = "off"
+                await ws.send(json.dumps(reply))
+                self.signed_in(ws, link, hello)
+                return
             else:
                 reply["sec"] = "pair" if self.start_pairing() else "locked"
                 log.info("%s wants to pair%s", what, "" if reply["sec"] == "pair" else
@@ -653,7 +663,10 @@ class Bridge:
             return
         if link.sid is None:
             return
-        if "pair" in msg:  # the TV lost its key: pair again (the old key stays until the new one works)
+        if "pair" in msg and not self.require_pairing:  # lost its key, but no pairing needed now
+            await ws.send(json.dumps({"sec": "off"}))
+            self.signed_in(ws, link, link.hello)
+        elif "pair" in msg:  # the TV lost its key: pair again (the old key stays until the new one works)
             ok = self.start_pairing()
             await ws.send(json.dumps({"sec": "pair" if ok else "locked"}))
         elif "pake" in msg:
@@ -710,7 +723,7 @@ class Bridge:
                  f", {hello['ua']}" if hello.get("ua") and app != "padthru-tv" else "",
                  "paired, encrypted" if link.channel else "NOT encrypted")
         self.on_change()
-        if link.channel is not None and app == "padthru-tv":
+        if app == "padthru-tv" and (link.channel is not None or not self.require_pairing):
             asyncio.ensure_future(self.offer_app(ws))
 
     async def offer_app(self, ws):
@@ -857,8 +870,8 @@ class Bridge:
                     write_probe(peer, msg["probe"])
                     continue
                 if "getapp" in msg:
-                    # only over the encrypted link: the TV runs what it gets
-                    if link.channel is not None and link.app == "padthru-tv":
+                    # the TV runs what it gets: only over the encrypted link, unless pairing is off
+                    if link.app == "padthru-tv" and (link.channel is not None or not self.require_pairing):
                         await self.send_app(ws, link)
                     continue
                 idx = msg.get("i")
@@ -1151,6 +1164,8 @@ def main():
                          "and ignore the TV, so games see only that one (default: on)")
     ap.add_argument("--forget-tvs", action="store_true",
                     help="forget every paired TV and quit (each TV then pairs again with a new code)")
+    ap.add_argument("--require-pairing", action="store_true",
+                    help="pair each TV with a code shown on this PC and encrypt the link (off by default for now)")
     ap.add_argument("--allow-unpaired", action="store_true",
                     help="also accept old TV/box apps that can't pair. UNENCRYPTED: anyone on your network "
                          "could send controller input. For testing only")
@@ -1186,7 +1201,12 @@ def main():
     if guide.get("guide_tap") or guide.get("guide_hold"):
         log.info("Guide/PS button actions: tap=%s hold=%s", guide.get("guide_tap") or "-", guide.get("guide_hold") or "-")
     allow_unpaired = args.allow_unpaired or settings.get("allow_unpaired") is True
-    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide, allow_unpaired, args.tv_app)
+    require_pairing = args.require_pairing or settings.get("require_pairing") is True
+    if not require_pairing:
+        log.info("pairing is OFF: TVs connect without a code, unencrypted (paired TVs stay encrypted). "
+                 "Turn it on with --require-pairing or \"require_pairing\": true in %s", SETTINGS_PATH)
+    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide, allow_unpaired, args.tv_app,
+                    require_pairing)
     started = {"event": threading.Event(), "error": None}
     thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), name="bridge", daemon=True)
     thread.start()
