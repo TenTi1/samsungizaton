@@ -12,8 +12,13 @@
     <tizen:privilege name="http://tizen.org/privilege/fullscreen"/>
     <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
     <tizen:privilege name="http://tizen.org/privilege/network.get"/>
+    <!-- capability test (Blue): microphone through getUserMedia and Samsung's webapis.microphone -->
+    <tizen:privilege name="http://tizen.org/privilege/mediacapture"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/microphone"/>
     <tizen:profile name="tv-samsung"/>
-    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable" pointing-device-support="enable"/>
+    <!-- a right click goes to the app instead of opening the TV's floating menu (2024+ TVs) -->
+    <tizen:metadata key="http://samsung.com/tv/metadata/floating.navigation" value="false"/>
     <access origin="*" subdomains="true"/>
     <tizen:allow-navigation>*</tizen:allow-navigation>
 </widget>

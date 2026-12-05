@@ -39,4 +39,9 @@ html, body {
 .red { color: #ff6b6b !important; }
 .green { color: #5fd38a !important; }
 .yellow { color: #f5d250 !important; }
+.blue { color: #6aa8ff !important; }
+body { cursor: none; } /* the mouse is for the PC; the capability test shows the pointer */
+body.probing { cursor: default; }
+#probe { top: auto; bottom: 48px; left: 48px; right: 48px; max-width: none; }
+#probe-out { margin: 0; font-family: monospace; font-size: 20px; line-height: 1.4; white-space: pre-wrap; word-break: break-all; }
 #set-host b { background: rgba(255, 255, 255, 0.14); padding: 0 8px; border-radius: 6px; }

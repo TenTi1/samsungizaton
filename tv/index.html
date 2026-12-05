@@ -13,7 +13,7 @@
   <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
   <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
   <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
-  <div class="keys"><b class="red">Red</b> hide &nbsp; <b class="green">Green</b> settings &nbsp; <b>1–4</b> HDMI input &nbsp; <b>Back</b> exit</div>
+  <div class="keys"><b class="red">Red</b> hide &nbsp; <b class="green">Green</b> settings &nbsp; <b>1–4</b> HDMI input &nbsp; <b class="blue">Blue</b> test &nbsp; <b>Back</b> exit</div>
 </div>
 
 <div id="settings" class="card hidden">
@@ -25,6 +25,12 @@
   <div class="keys"><b>OK</b> save &nbsp; <b>Back</b> cancel</div>
 </div>
 
+<div id="probe" class="card hidden">
+  <div class="title">Capability test</div>
+  <pre id="probe-out"></pre>
+</div>
+
+<script src="probe.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

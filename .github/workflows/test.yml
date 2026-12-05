@@ -29,6 +29,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
+      - name: TV capability test results (probe.log)
+        run: |
+          python -m pip install --quiet "websockets>=12,<13"
+          python -I tests/probe_log.py
+
       - name: Build padthru-linux.pyz
         run: python tools/build_pyz.py
 

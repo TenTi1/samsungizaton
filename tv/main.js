@@ -6,7 +6,8 @@
  * their state to the Padthru PC app over a WebSocket. The PC app turns that into
  * a virtual DualShock 4 or Xbox 360 controller.
  *
- * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Back = exit.
+ * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Blue = capability
+ * test (keyboard, mouse, microphone; see probe.js), Back = exit.
  */
 (function () {
   'use strict';
@@ -32,6 +33,7 @@
   var pads = {}, rumble = {}, pcKind = {};
   var hudTimer = null, settingsOpen = false, editOctet = '', draftHdmi = 0;
   var logQueue = [];
+  var probeQueue = [];    // capability test results waiting for the PC
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -152,6 +154,7 @@
     failures = 0; scanning = false; connecting = false;
     text('pc', 'Connected to ' + pcName, 'ok'); showHud(4000);
     while (logQueue.length) send({ log: logQueue.shift() });
+    while (probeQueue.length) send(probeQueue.shift());
     for (var k in pads) pads[k].sent = 0; // resend full state
     ws.onmessage = function (ev) {
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -414,14 +417,24 @@
     }
   }
 
+  /* ---------- capability test (Blue, probe.js) ---------- */
+  var probe = window.PadthruProbe || null;
+  if (probe) probe.init({
+    send: function (msg) {
+      if (!send(msg)) { probeQueue.push(msg); if (probeQueue.length > 200) probeQueue.shift(); }
+    }
+  });
+
   /* ---------- remote control ---------- */
-  ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow'].forEach(function (k) {
+  ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
   });
 
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
+    if (probe && probe.isOpen()) { probe.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
+    if (c === 406 && probe) { probe.toggle(); return; }
     if (c >= 49 && c <= 52) { showPicture(c - 48); showHud(3000); }
     else if (c === 403) toggleHud();
     else if (c === 404) openSettings();

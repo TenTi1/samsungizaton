@@ -50,6 +50,7 @@ else:
 LOG_PATH = os.path.join(DATA_DIR, "padthru.log")
 FIRST_RUN_FLAG = os.path.join(DATA_DIR, "first-run-done")
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
+PROBE_PATH = os.path.join(DATA_DIR, "probe.log")  # TV capability test results (Blue on the remote)
 
 # Which virtual controller the PC sees. "auto": a DualShock 4 for PlayStation
 # controllers, an Xbox 360 controller for everything else.
@@ -239,6 +240,26 @@ def parse_extra(msg):
     if isinstance(msg.get("usb"), bool):
         extra["usb"] = msg["usb"]
     return extra or None
+
+
+def write_probe(peer, probe):
+    """One result of the TV's capability test (keyboard, mouse, microphone): a JSON line in
+    probe.log, so a whole test run can be shared as one file, plus a short line in the log."""
+    if not isinstance(probe, dict):
+        return
+    entry = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "tv": peer, "test": str(probe.get("test"))[:80],
+             "t": probe.get("t"), "data": probe.get("data")}
+    line = json.dumps(entry, ensure_ascii=False)
+    if len(line) > 20000:  # keep each line valid JSON, just shorter
+        entry["data"] = json.dumps(entry["data"], ensure_ascii=False)[:19000]
+        line = json.dumps(entry, ensure_ascii=False)
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(PROBE_PATH, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError as e:
+        log.error("cannot write %s: %s", PROBE_PATH, e)
+    log.info("tv test: %s", line[:300])
 
 
 def run_hook(name, cmd):
@@ -521,6 +542,9 @@ class Bridge:
                 if "log" in msg:
                     log.info("tv: %s", str(msg["log"])[:500])
                     continue
+                if "probe" in msg:
+                    write_probe(peer, msg["probe"])
+                    continue
                 idx = msg.get("i")
                 if not isinstance(idx, int) or not 0 <= idx <= 3:
                     continue
@@ -637,6 +661,12 @@ def run_tray(bridge):
         except OSError:
             pass
 
+    def open_probe(icon, item):
+        try:
+            os.startfile(PROBE_PATH)
+        except OSError:
+            message_box("No TV test results yet. Press Blue on the TV remote inside Padthru to run the test.")
+
     def quit_app(icon, item):
         bridge.stop()
         icon.stop()
@@ -661,6 +691,7 @@ def run_tray(bridge):
                          checked=lambda item: bridge.step_aside),
         pystray.MenuItem("Start with Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
         pystray.MenuItem("Open log", open_log),
+        pystray.MenuItem("Open TV test results", open_probe),
         pystray.MenuItem("Help and updates", lambda icon, item: webbrowser.open(REPO_URL)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Padthru", quit_app),

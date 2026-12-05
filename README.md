@@ -120,6 +120,7 @@ If the picture shows the wrong input, press **1–4** on the remote once; Padthr
 | **Red** | Show or hide the info panel |
 | **Green** | Settings: PC address and HDMI input |
 | **Yellow** | Test whether the TV lets apps reach a USB controller directly (the result goes to the PC's log) |
+| **Blue** | Capability test: keyboard, mouse, Pointer Lock, headset and microphone ([details](docs/capability-test.md)) |
 | **Back** | Exit Padthru |
 
 On remotes without number or color keys, press the **123** button to bring up the on-screen keypad.
