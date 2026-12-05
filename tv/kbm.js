@@ -5,6 +5,7 @@
  *   keys       every key down / up goes to the PC by its physical key (KeyboardEvent.code)
  *   mouse      a click locks the pointer (Pointer Lock), then movement goes to the PC as
  *              relative motion, summed every 4 ms; buttons and the wheel go too
+ *   F1-F12     the TV keeps them; hold Caps Lock and press the number row (1 ... 0 * -)
  *   leaving    hold Esc for 2 s, or press Back on the TV remote. The TV reports Esc as
  *              its Back key (keyCode 10009) but keeps code "Escape", so a short Esc still
  *              reaches the PC.
@@ -23,6 +24,13 @@
   var dx = 0, dy = 0;           // movement not sent yet
   var held = {};                // codes held down, so leaving releases them
   var exitTimer = null, barTimer = null;
+
+  // The TV keeps F1-F12 for itself: they never reach the app. Hold Caps Lock and press
+  // 1 2 3 ... 0 * - (the number row) to send F1 ... F12. Caps Lock alone still toggles.
+  var FN_KEY = 'CapsLock';
+  var FN_MAP = { Digit1: 'F1', Digit2: 'F2', Digit3: 'F3', Digit4: 'F4', Digit5: 'F5', Digit6: 'F6',
+                 Digit7: 'F7', Digit8: 'F8', Digit9: 'F9', Digit0: 'F10', Minus: 'F11', Equal: 'F12' };
+  var fnDown = false, fnUsed = false, remap = {};
 
   function $(id) { return document.getElementById(id); }
   function send(msg) { return host ? host.send(msg) : false; }
@@ -51,6 +59,19 @@
     try { (document.exitPointerLock || document.webkitExitPointerLock).call(document); } catch (e) {}
   }
 
+  // Keyboard Lock API: asks the browser to give the app keys it would keep for itself.
+  // On the TV this may or may not free F1-F12; the result goes to the PC log.
+  function keyboardLock(want, logTo) {
+    var kb = navigator.keyboard;
+    if (!kb || !kb.lock) { if (want && logTo) logTo('keyboard.lock: not available'); return; }
+    try {
+      if (!want) { kb.unlock(); return; }
+      var r = kb.lock();
+      if (r && r.then) r.then(function () { if (logTo) logTo('keyboard.lock: ok'); },
+                              function (e) { if (logTo) logTo('keyboard.lock: ' + e.name + ': ' + e.message); });
+    } catch (e) { if (logTo) logTo('keyboard.lock threw ' + e.name + ': ' + e.message); }
+  }
+
   /* ---------- keys (main.js passes every keydown here while on) ---------- */
   function onKey(e) {
     e.preventDefault();
@@ -58,6 +79,15 @@
     if (e.keyCode === 10009 && code !== 'Escape') { stop(); return; }   // Back on the remote
     if (!code || code.indexOf('XF86') === 0) return;                    // other remote-only keys
     if (code === 'Escape' && !exitTimer) exitTimer = setTimeout(stop, EXIT_HOLD_MS);
+    if (code === FN_KEY) { if (!fnDown) { fnDown = true; fnUsed = false; } return; }
+    if (fnDown && FN_MAP[code]) {
+      fnUsed = true;
+      if (remap[code]) return;
+      var f = remap[code] = FN_MAP[code];
+      held[f] = true;
+      send({ kb: [f, 1] });
+      return;
+    }
     if (held[code]) return;                                             // auto-repeat
     held[code] = true;
     send({ kb: [code, 1] });
@@ -68,6 +98,12 @@
     e.preventDefault();
     var code = e.code || '';
     if (code === 'Escape') { clearTimeout(exitTimer); exitTimer = null; }
+    if (code === FN_KEY) {
+      fnDown = false;
+      if (!fnUsed) { send({ kb: [FN_KEY, 1] }); send({ kb: [FN_KEY, 0] }); }   // a plain Caps Lock press
+      return;
+    }
+    if (remap[code]) { var f = remap[code]; delete remap[code]; delete held[f]; send({ kb: [f, 0] }); return; }
     if (!held[code]) return;
     delete held[code];
     send({ kb: [code, 0] });
@@ -122,7 +158,8 @@
 
   function start() {
     if (on) return;
-    on = true; held = {}; dx = 0; dy = 0;
+    on = true; held = {}; dx = 0; dy = 0; fnDown = false; remap = {};
+    keyboardLock(true, host && host.log);
     document.body.className = 'kbm';
     listeners.forEach(function (l) { document.addEventListener(l[0], l[1], l[0] === 'wheel' ? { passive: false, capture: true } : true); });
     showBar(0);
@@ -140,6 +177,8 @@
     held = {};
     send({ kr: 1 });
     listeners.forEach(function (l) { document.removeEventListener(l[0], l[1], l[0] === 'wheel' ? { passive: false, capture: true } : true); });
+    remap = {}; fnDown = false;
+    keyboardLock(false);
     unlock();
     document.body.className = '';
     showBar(1);
@@ -152,6 +191,9 @@
     stop: stop,
     isOn: function () { return on; },
     onKey: onKey,
-    flush: flush
+    flush: flush,
+    FN_KEY: FN_KEY,
+    FN_MAP: FN_MAP,
+    keyboardLock: keyboardLock
   };
 })();

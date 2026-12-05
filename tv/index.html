@@ -35,11 +35,11 @@
   <div class="keys"><b>▲ ▼</b> buton seç &nbsp; <b>OK</b> bas &nbsp; <b>Back</b> iptal</div>
 </div>
 
-<div id="kbm-bar" class="kbm-bar hidden">Klavye/Mouse açık · fareyi kilitlemek için tıkla · çıkmak için kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut</div>
+<div id="kbm-bar" class="kbm-bar hidden">Klavye/Mouse açık · fareyi kilitlemek için tıkla · F tuşları: <b>Caps Lock</b> + <b>1…0 * -</b> · çıkmak için kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut</div>
 
 <div id="kbtest" class="card hidden">
   <div class="title">Klavye ve mouse testi <span class="build" id="kt-count"></span></div>
-  <div class="kt-help">Basılan tuş <span class="kt-key kt-hit">yeşil</span> kalır, basılı tutarken <span class="kt-key kt-down">sarı</span> yanar. Fare kilidini denemek için kutuya tıkla. Çıkış: kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut.</div>
+  <div class="kt-help">Basılan tuş <span class="kt-key kt-hit">yeşil</span> kalır, basılı tutarken <span class="kt-key kt-down">sarı</span> yanar. Fare kilidini denemek için kutuya tıkla. F1–F12'yi TV kendine alıyor: <b>Caps Lock</b>'u basılı tutup üst sıradaki <b>1 2 3 … 0 * -</b> tuşlarına bas. Çıkış: kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut.</div>
   <div id="kt-keys" class="kt-keys"></div>
   <div class="kt-bottom">
     <div id="kt-mouse" class="kt-mouse"></div>
@@ -73,6 +73,6 @@ window.onerror = function (msg, src, line, col) {
 </script>
 <!-- The app's own files: boot.js runs these, or the newer copy the paired PC sent (see boot.js).
      The PC sends what's between the izaton:app markers, the stylesheet and these scripts. -->
-<script src="boot.js" data-scripts="securelink.js ui.js probe.js kbm.js kbtest.js main.js"></script>
+<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js main.js"></script>
 </body>
 </html>

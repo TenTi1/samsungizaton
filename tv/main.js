@@ -29,7 +29,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.9'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.10'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -716,6 +716,22 @@ window.onerror = function (msg, src, line, col) {
     onExit: function () { showHud(4000); }
   });
 
+  // Once per start: why the last start failed (errlog.js), and which keys the TV lets the app
+  // register. F1-F12 never reach the app on Tizen 10; if the TV offers them by name, take them.
+  function reportStartup() {
+    try {
+      var last = localStorage.getItem('izaton.lastError');
+      if (last) { log('last JS error: ' + last.slice(0, 450)); localStorage.removeItem('izaton.lastError'); }
+    } catch (e) {}
+    try {
+      var names = tizen.tvinputdevice.getSupportedKeys().map(function (k) { return k.name; });
+      var fkeys = names.filter(function (n) { return /^F\d+$/.test(n); });
+      fkeys.forEach(function (n) { try { tizen.tvinputdevice.registerKey(n); } catch (e) {} });
+      for (var i = 0; i < names.length; i += 40) log('tv keys ' + (i + 1) + ': ' + names.slice(i, i + 40).join(' '));
+      log('F keys offered by the TV: ' + (fkeys.join(' ') || 'none'));
+    } catch (e) { log('tv keys: ' + e.message); }
+  }
+
   /* ---------- remote control ---------- */
   ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
@@ -774,6 +790,7 @@ window.onerror = function (msg, src, line, col) {
   if (Boot && Boot.note) { note(Boot.note, 15000); log('boot: ' + Boot.note); }
   showPicture(0);
   log(describeTv());
+  reportStartup();
   connect();
   setInterval(function () { poll(); if (kbm) kbm.flush(); }, POLL_MS);
   // Up and running: boot.js keeps this copy (a PC copy that never gets here is dropped).
