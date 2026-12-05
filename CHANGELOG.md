@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## [Unreleased]
 
+### Added
+- **The PC updates the TV app.** A Samsung TV won't let a sideloaded app reinstall itself, so `Izaton.wgt` is now a shell (`tv/boot.js`) around the app. Right after sign-in the PC says which TV app version it has; a TV that runs another one asks for it, gets the files over the paired, encrypted link, checks their SHA-256 fingerprint, keeps them and restarts with them. Right after starting, or with no controller in use, this happens by itself; otherwise the TV shows that an update is ready. **Güncelle** on screen checks right away. A copy from the PC that fails to start is thrown away and the installed files run again. So updating `Izaton.exe` updates the TV too; reinstall `Izaton.wgt` only when its privileges or icon change. `--tv-app FOLDER` sends a TV app from a folder (for development).
+
 ### Changed
 - **New name: Izaton.** This project started from [Padthru](https://github.com/labanmne/padthru). The Windows app is now `Izaton.exe` and keeps its log, settings and test results in `%LOCALAPPDATA%\Izaton` (Linux: `~/.local/state/izaton`). The TV app is `Izaton.wgt`, a separate app on the TV (package `IzatonApp1`), so it installs next to an old Padthru instead of replacing it. The network protocol and port 47811 are unchanged, so don't run Izaton and Padthru on the same PC at once.
 
