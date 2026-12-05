@@ -1,5 +1,4 @@
-"""Draws the Izaton icon (a bold "Z" with a spark on a warm orange-to-magenta tile) at any size.
-Deliberately unlike the blue Padthru controller icon, so the two apps are easy to tell apart.
+"""Draws the Padthru icon (a controller with a pass-through arrow) at any size.
 
     python tools/make_icon.py
 writes tv/icon.png (512 px), pc/assets/padthru.png (256 px) and pc/assets/padthru.ico.
@@ -14,14 +13,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def draw(size):
     s = size / 512.0
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    # background tile: diagonal gradient, orange (top left) to magenta (bottom right)
-    a, b = (255, 140, 26), (214, 24, 120)
+    # (glyphs are drawn on their own layer below)
+    # background tile with a soft vertical gradient
+    top, bottom = (36, 99, 235), (22, 32, 76)
     tile = Image.new("RGBA", (size, size))
     td = ImageDraw.Draw(tile)
-    for i in range(2 * size):
-        t = i / max(2 * size - 2, 1)
-        c = tuple(int(a[k] + (b[k] - a[k]) * t) for k in range(3)) + (255,)
-        td.line([(i, 0), (0, i)], fill=c)
+    for y in range(size):
+        t = y / max(size - 1, 1)
+        td.line([(0, y), (size, y)], fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,))
     mask = Image.new("L", (size, size), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=int(112 * s), fill=255)
     img.paste(tile, (0, 0), mask)
@@ -29,20 +28,21 @@ def draw(size):
     fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(fg)
     white = (255, 255, 255, 255)
-    # bold "Z": top bar, diagonal, bottom bar
-    d.polygon([(120 * s, 112 * s), (392 * s, 112 * s), (392 * s, 176 * s), (120 * s, 176 * s)], fill=white)
-    d.polygon([(318 * s, 176 * s), (392 * s, 176 * s), (194 * s, 336 * s), (120 * s, 336 * s)], fill=white)
-    d.polygon([(120 * s, 336 * s), (392 * s, 336 * s), (392 * s, 400 * s), (120 * s, 400 * s)], fill=white)
-    # spark: a small four-point star at the top right
-    cx, cy, r, w = 418, 86, 46, 12
-    d.polygon([((cx) * s, (cy - r) * s), ((cx + w) * s, (cy - w) * s), ((cx + r) * s, cy * s), ((cx + w) * s, (cy + w) * s),
-               (cx * s, (cy + r) * s), ((cx - w) * s, (cy + w) * s), ((cx - r) * s, cy * s), ((cx - w) * s, (cy - w) * s)],
-              fill=white)
-    # underline dots: keyboard / mouse / headset / mic, the four things Izaton adds
-    for i in range(4):
-        x = 168 + i * 58
-        d.ellipse(((x - 14) * s, (438 - 14) * s, (x + 14) * s, (438 + 14) * s), fill=(255, 255, 255, 200))
-    img.alpha_composite(fg)
+    accent = (36, 99, 235, 255)
+    # controller body: two grips joined by a bar
+    d.rounded_rectangle((96 * s, 176 * s, 416 * s, 316 * s), radius=int(70 * s), fill=white)
+    d.ellipse((92 * s, 220 * s, 212 * s, 380 * s), fill=white)
+    d.ellipse((300 * s, 220 * s, 420 * s, 380 * s), fill=white)
+    # d-pad
+    d.rounded_rectangle((136 * s, 232 * s, 196 * s, 254 * s), radius=int(6 * s), fill=accent)
+    d.rounded_rectangle((155 * s, 213 * s, 177 * s, 273 * s), radius=int(6 * s), fill=accent)
+    # face buttons
+    for cx, cy in ((356, 216), (382, 243), (330, 243), (356, 270)):
+        d.ellipse(((cx - 13) * s, (cy - 13) * s, (cx + 13) * s, (cy + 13) * s), fill=accent)
+    # pass-through arrow under the controller
+    d.rounded_rectangle((150 * s, 404 * s, 330 * s, 428 * s), radius=int(12 * s), fill=white)
+    d.polygon([(318 * s, 380 * s), (372 * s, 416 * s), (318 * s, 452 * s)], fill=white)
+    img.alpha_composite(fg, dest=(0, -int(40 * s)))
     return img
 
 
