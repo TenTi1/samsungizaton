@@ -61,7 +61,7 @@ if (bootMode) {
   sandbox.IzatonBoot = {
     mode: bootMode === 'embedded' ? 'embedded' : 'pc', version: bootMode === 'embedded' ? '' : 'old',
     hash: bootMode === 'embedded' ? '' : bootMode.slice(3), note: '',
-    embeddedScripts: ['securelink.js', 'ui.js', 'probe.js', 'kbm.js', 'kbtest.js', 'main.js'],
+    embeddedScripts: ['errlog.js', 'securelink.js', 'ui.js', 'probe.js', 'kbm.js', 'kbtest.js', 'main.js'],
     ok: function () { out({ bootOk: 1 }); },
     install: function (b) { out({ installed: b.v, hash: b.h }); return true; },
     reload: function () { out({ reload: 1 }); }

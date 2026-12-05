@@ -52,6 +52,8 @@
   var mouseHits = {}, wheel = { up: 0, down: 0, left: 0, right: 0 };
   var moved = 0, lockedMoves = 0, keyLog = [];
   var exitTimer = null, startedAt = 0;
+  var fnDown = false, remap = {}, fnHits = 0;   // Caps Lock + number row = F1-F12 (see kbm.js)
+  function fnMap() { return (window.IzatonKbm && window.IzatonKbm.FN_MAP) || {}; }
 
   function $(id) { return document.getElementById(id); }
   function locked() { return document.pointerLockElement || document.webkitPointerLockElement || null; }
@@ -135,6 +137,8 @@
     if (e.keyCode === 10009 && code !== 'Escape') { close(); return; }   // Back on the remote
     if (code === 'Escape' && !exitTimer) exitTimer = setTimeout(close, EXIT_HOLD_MS);
     if (!code) code = 'keyCode' + e.keyCode;
+    if (code === 'CapsLock') fnDown = true;
+    else if (fnDown && fnMap()[code]) { remap[code] = fnMap()[code]; code = remap[code]; fnHits++; }
     if (e.repeat || (els[code] && els[code].className.indexOf('kt-down') >= 0)) return;
     hits[code] = (hits[code] || 0) + 1;
     if (!els[code]) extra[code] = 1;
@@ -147,6 +151,8 @@
     e.preventDefault();
     var code = e.code || ('keyCode' + e.keyCode);
     if (code === 'Escape') { clearTimeout(exitTimer); exitTimer = null; }
+    if (code === 'CapsLock') fnDown = false;
+    if (remap[code]) { var f = remap[code]; delete remap[code]; code = f; }
     setDown(code, false);
   }
 
@@ -205,7 +211,8 @@
     build();
     open = true; startedAt = Date.now();
     hits = {}; extra = {}; mouseHits = {}; wheel = { up: 0, down: 0, left: 0, right: 0 };
-    moved = 0; lockedMoves = 0; keyLog = [];
+    moved = 0; lockedMoves = 0; keyLog = []; fnDown = false; remap = {}; fnHits = 0;
+    if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(true, host && host.log);
     for (var c in els) paint(c);
     $('kt-last').textContent = 'Press a key…';
     $('kbtest').className = 'card';
@@ -218,6 +225,7 @@
     if (!open) return;
     open = false;
     clearTimeout(exitTimer); exitTimer = null;
+    if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(false);
     unlock();
     $('kbtest').className = 'card hidden';
     document.body.className = document.body.className.replace(/ ?probing/g, '');
@@ -225,7 +233,7 @@
     var missing = [];
     for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0 && !hits[c]) missing.push(c);
     var data = { seconds: Math.round((Date.now() - startedAt) / 1000), keys: keys, notOnDrawing: Object.keys(extra),
-                 notPressed: missing, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
+                 notPressed: missing, fnCombos: fnHits, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
     if (host) {
       host.send({ probe: { test: 'kbtest', t: Date.now(), data: data } },
         'kbtest: ' + keys.length + ' keys, mouse ' + JSON.stringify(mouseHits) + ', wheel ' + JSON.stringify(wheel) +
