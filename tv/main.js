@@ -245,7 +245,7 @@
           if (queue.length) next();
           else if (active === 0) {
             scanning = false;
-            text('pc', 'PC not found. Is Padthru running on your PC? Retrying…', 'bad');
+            text('pc', 'PC not found. Is Izaton running on your PC? Retrying…', 'bad');
             setTimeout(connect, 5000);
           }
         });

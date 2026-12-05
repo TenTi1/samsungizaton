@@ -4,7 +4,7 @@ Before Padthru can forward a keyboard, a mouse or a headset microphone from the 
 
 ## Running it
 
-1. Start Padthru on the PC as usual and open Padthru on the TV. Wait until the TV shows *Connected to …* (results are kept on the TV until it is).
+1. Start Izaton (`Izaton.exe`) on the PC as usual and open Izaton on the TV. Wait until the TV shows *Connected to …* (results are kept on the TV until it is).
 2. Plug the keyboard, mouse and headset (USB-C or USB) into the TV.
 3. Press **Blue** on the remote, or, on remotes without color keys, press **OK** to show the info panel, pick **Yetenek testi** with the arrows and press **OK** again. A panel opens at the bottom of the screen and the mouse pointer appears. Every action below is also an on-screen button: pick it with the arrows and press **OK**, or click it with the mouse.
 4. Then, in any order:
@@ -19,8 +19,8 @@ Before Padthru can forward a keyboard, a mouse or a headset microphone from the 
 
 Every result is one JSON line in `probe.log`, next to the PC log:
 
-- Windows: tray menu → **Open TV test results** (`%LOCALAPPDATA%\Padthru\probe.log`)
-- Linux: `~/.local/state/padthru/probe.log`
+- Windows: tray menu → **Open TV test results** (`%LOCALAPPDATA%\Izaton\probe.log`)
+- Linux: `~/.local/state/izaton/probe.log`
 
 The most interesting lines are `features` (what the browser offers, the TV model and Tizen version), `keydown`/`keyup`, `mousemove` (with `sumMovementX/Y` and `locked`), `pointerlockchange`/`pointerlockerror`, `devices`, `mic open` and `mic level`.
 

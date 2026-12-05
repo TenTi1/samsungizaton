@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## [Unreleased]
 
+### Changed
+- **New name: Izaton.** This project started from [Padthru](https://github.com/labanmne/padthru). The Windows app is now `Izaton.exe` and keeps its log, settings and test results in `%LOCALAPPDATA%\Izaton` (Linux: `~/.local/state/izaton`). The TV app is `Izaton.wgt`, a separate app on the TV (package `IzatonApp1`), so it installs next to an old Padthru instead of replacing it. The network protocol and port 47811 are unchanged, so don't run Izaton and Padthru on the same PC at once.
+
 ### Added
 - **TV capability test (Blue on the remote).** A first step toward keyboard, mouse, headset and microphone support: the TV app reports which keyboard keys reach it, mouse buttons, wheel and movement, whether Pointer Lock works, the audio devices it can see (a USB headset, for example), a 5-second microphone level test through `getUserMedia`, a test tone, and Samsung's `webapis.microphone`. Results go to `probe.log` next to the PC log (tray menu *Open TV test results*). The TV app now asks for the mouse (`pointing-device-support`), turns off the right-click floating menu, and requests the `mediacapture` and Samsung `microphone` privileges. See [docs/capability-test.md](docs/capability-test.md).
 - **On-screen buttons** for remotes without number or color keys: OK shows the info panel, the arrows pick a button (settings, capability test, USB test, hide), OK presses it; a mouse can click them. The settings and the capability test have their own buttons too (`tv/ui.js`).

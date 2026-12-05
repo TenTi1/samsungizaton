@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
   Builds the Padthru release files into .\dist:
-    Padthru.wgt   unsigned Samsung TV app (Apps2Samsung or Tizen Studio signs it for your TV)
-    Padthru.exe         Windows tray app (one file)
+    Izaton.wgt    unsigned Samsung TV app (Apps2Samsung or Tizen Studio signs it for your TV)
+    Izaton.exe          Windows tray app (one file)
     padthru-linux.pyz   Linux app (one file, Python 3.8+)
     install-linux.sh    Linux installer
     SHA256SUMS.txt
@@ -15,8 +15,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
-Write-Host '==> TV app (Padthru.wgt)'
-$wgt = Join-Path $dist 'Padthru.wgt'
+Write-Host '==> TV app (Izaton.wgt)'
+$wgt = Join-Path $dist 'Izaton.wgt'
 if (Test-Path $wgt) { Remove-Item $wgt }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open($wgt, 'Create')
@@ -25,11 +25,11 @@ foreach ($f in 'config.xml', 'index.html', 'main.js', 'probe.js', 'ui.js', 'styl
 }
 $zip.Dispose()
 
-Write-Host '==> PC app (Padthru.exe)'
+Write-Host '==> PC app (Izaton.exe)'
 python -m pip install --quiet -r (Join-Path $root 'pc\requirements.txt') pyinstaller
 $pc = Join-Path $root 'pc'
 $work = Join-Path $root 'build'
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name Padthru `
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name Izaton `
   --icon (Join-Path $pc 'assets\padthru.ico') `
   --paths (Join-Path $pc 'vendor') `
   --hidden-import pystray._win32 --exclude-module vpad_linux `

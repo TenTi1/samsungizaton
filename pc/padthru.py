@@ -7,7 +7,7 @@ DualShock 4, anything else a virtual Xbox 360 controller (changeable).
 
   Windows: ViGEmBus driver, tray app.     Linux: uinput, background service.
 
-    Padthru.exe / padthru            start (Windows: tray icon; Linux: runs in the foreground)
+    Izaton.exe / padthru             start (Windows: tray icon; Linux: runs in the foreground)
     --pad auto|xbox|playstation      which controller the PC sees (default: auto, saved from the tray)
     --step-aside on|off              while a controller is plugged into this PC itself, unplug the
                                      virtual ones and ignore the TV (default: on, saved from the tray)
@@ -29,10 +29,10 @@ import threading
 import time
 import webbrowser
 
-APP = "Padthru"
+APP = "Izaton"  # product name: Windows tray, exe, data folder (started from Padthru)
 VERSION = "0.5.0"
 PORT = 47811
-REPO_URL = "https://github.com/labanmne/padthru"
+REPO_URL = "https://github.com/TenTi1/samsungizaton"
 STALE_AFTER = 0.6  # seconds without a packet from the TV -> release all inputs
 DESK_CHECK_EVERY = 2.0  # seconds between looks for a controller plugged into this PC
 
@@ -46,7 +46,7 @@ if not getattr(sys, "frozen", False):
 if IS_WINDOWS:
     DATA_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), APP)
 else:
-    DATA_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "padthru")
+    DATA_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), APP.lower())
 LOG_PATH = os.path.join(DATA_DIR, "padthru.log")
 FIRST_RUN_FLAG = os.path.join(DATA_DIR, "first-run-done")
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
@@ -665,7 +665,7 @@ def run_tray(bridge):
         try:
             os.startfile(PROBE_PATH)
         except OSError:
-            message_box("No TV test results yet. Press Blue on the TV remote inside Padthru to run the test.")
+            message_box(f"No TV test results yet. Open {APP} on the TV and run the capability test.")
 
     def quit_app(icon, item):
         bridge.stop()
@@ -694,7 +694,7 @@ def run_tray(bridge):
         pystray.MenuItem("Open TV test results", open_probe),
         pystray.MenuItem("Help and updates", lambda icon, item: webbrowser.open(REPO_URL)),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Quit Padthru", quit_app),
+        pystray.MenuItem(f"Quit {APP}", quit_app),
     )
     icon = pystray.Icon(APP, image, f"{APP}: waiting for the TV app", menu)
 
@@ -714,7 +714,7 @@ def run_tray(bridge):
                 open(FIRST_RUN_FLAG, "w").close()
             except OSError:
                 pass
-            if message_box("Padthru is running in the system tray, next to the clock.\n\n"
+            if message_box(f"{APP} is running in the system tray, next to the clock.\n\n"
                            "Start it automatically when you sign in to Windows?", yes_no=True):
                 try:
                     set_autostart(True)
@@ -769,17 +769,17 @@ def main():
     started["event"].wait(10)
     if started["error"] is not None:
         log.error("cannot listen on port %d: %s", args.port, started["error"])
-        message_box(f"Padthru could not start: port {args.port} is already in use.\n\n"
-                    "Padthru is probably already running."
+        message_box(f"{APP} could not start: port {args.port} is already in use.\n\n"
+                    f"{APP} (or the original Padthru) is probably already running."
                     + (" Look for its icon next to the clock." if IS_WINDOWS else ""), error=True)
         return 1
 
     if console:
         if not IS_WINDOWS:
             signal.signal(signal.SIGTERM, lambda *_: bridge.stop())
-        if sys.stdout is not None and sys.stdout.isatty():  # None in the windowed Padthru.exe
+        if sys.stdout is not None and sys.stdout.isatty():  # None in the windowed Izaton.exe
             print(f"{APP} {VERSION} is running. This PC: {', '.join(local_addresses()) or 'unknown'}. "
-                  "Open Padthru on the TV. Press Ctrl+C to quit.")
+                  f"Open {APP} on the TV. Press Ctrl+C to quit.")
         try:
             while thread.is_alive():
                 thread.join(0.5)

@@ -2,7 +2,9 @@
   <img src="tv/icon.png" width="112" alt="Padthru icon">
 </p>
 
-<h1 align="center">Padthru</h1>
+<h1 align="center">Izaton</h1>
+
+<p align="center"><i>Started from <a href="https://github.com/labanmne/padthru">Padthru</a>. The text below still describes Padthru and is being updated.</i></p>
 
 <p align="center">
   <b>Play PC games on your Samsung TV with the controller that's already paired to the TV.</b><br>
