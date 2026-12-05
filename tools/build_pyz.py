@@ -57,7 +57,7 @@ def main():
 
     wheel = get_wheel(args.wheel, os.path.join(ROOT, "build", "cache"))
     with tempfile.TemporaryDirectory() as tmp:
-        for name in ("padthru.py", "vpad_linux.py"):
+        for name in ("padthru.py", "securelink.py", "vpad_linux.py"):
             shutil.copy(os.path.join(ROOT, "pc", name), tmp)
         with open(os.path.join(tmp, "__main__.py"), "w", encoding="utf-8", newline="\n") as f:
             f.write(MAIN)

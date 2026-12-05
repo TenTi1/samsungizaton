@@ -9,7 +9,7 @@
 <body>
 
 <div id="hud" class="card">
-  <div class="title">Izaton <span class="build">build 5</span></div>
+  <div class="title">Izaton <span class="build">build 6</span></div>
   <div id="err" class="err"></div>
   <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
   <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
@@ -40,12 +40,20 @@
   <pre id="probe-out"></pre>
 </div>
 
+<div id="pair" class="card hidden">
+  <div class="title">Pair with <span id="pair-pc">your PC</span></div>
+  <div class="row"><span class="k">Code</span><span class="v code" id="pair-code">_ _ _   _ _ _</span></div>
+  <div class="hint" id="pair-msg">The code is on your PC screen.</div>
+  <div class="keys">Kodu rakam tuşlarıyla yaz, ya da <b>▲ ▼</b> rakam seç, <b>OK</b> al &nbsp; <b>◀</b> sil &nbsp; <b>Back</b> iptal</div>
+</div>
+
 <script>
 window.onerror = function (msg, src, line, col) {
   var el = document.getElementById('err');
   if (el) { el.textContent = 'JS error: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + line + ':' + col + ')'; el.style.display = 'block'; }
 };
 </script>
+<script src="securelink.js"></script>
 <script src="ui.js"></script>
 <script src="probe.js"></script>
 <script src="main.js"></script>

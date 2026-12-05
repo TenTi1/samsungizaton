@@ -1,5 +1,7 @@
 # Padthru on an Android TV box
 
+> **This fork:** the PC app now requires pairing and encryption, which the Android box app doesn't do yet. Until it does, it only works with the PC app started with `--allow-unpaired` (or `"allow_unpaired": true` in `settings.json`), which accepts it **unencrypted**.
+
 Instead of the Samsung TV app, an **Android TV or Google TV box** (Android 12 or newer) can be the controller side of Padthru. Pair the controller to the box over Bluetooth or plug it into the box's USB port. The Padthru app on the box sends it to the PC, and the TV simply shows the PC's HDMI input like any other input.
 
 ```mermaid

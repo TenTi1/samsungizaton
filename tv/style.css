@@ -54,3 +54,6 @@ body.probing { cursor: default; }
 .buttons button.focus { background: #2f6fde; border-color: #9cc0ff; }
 .build { font-size: 18px; font-weight: normal; color: #93a1b0; margin-left: 10px; }
 .err { display: none; color: #ffcf4d; font-size: 21px; margin-bottom: 8px; }
+#pair { top: auto; bottom: 48px; left: 48px; min-width: 700px; }
+#pair .hint { margin-left: 202px; }
+.code { font-size: 44px; font-weight: bold; letter-spacing: 0.12em; font-family: monospace; }

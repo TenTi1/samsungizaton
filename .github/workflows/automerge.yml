@@ -1,0 +1,41 @@
+name: Auto-merge
+
+# Merges a pull request into main by itself once "Linux test" passes on its latest commit.
+# (This private repo can't use branch protection on the free plan, so GitHub's own
+# auto-merge can't wait for the tests; this workflow does it instead.)
+#
+# To keep a PR from merging: mark it as a draft, or give it the label "bekle".
+on:
+  workflow_run:
+    workflows: ["Linux test"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the tested pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          owner="${REPO%%/*}"
+          prs=$(gh api "repos/$REPO/pulls?state=open&base=main&head=$owner:$BRANCH" \
+            --jq '.[] | select(.draft == false) | select(([.labels[].name] | index("bekle")) == null) | .number')
+          for n in $prs; do
+            head=$(gh api "repos/$REPO/pulls/$n" --jq .head.sha)
+            if [ "$head" != "$SHA" ]; then
+              echo "PR $n has newer commits than the tested one; its own test run will merge it."
+              continue
+            fi
+            echo "Merging PR $n"
+            gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=merge -f sha="$SHA" \
+              || echo "::warning::PR $n could not be merged (conflict?)"
+          done
