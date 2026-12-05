@@ -21,7 +21,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0-izaton.3'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.5.0-izaton.4'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -434,8 +434,8 @@ window.onerror = function (msg, src, line, col) {
 
   /* ---------- capability test (Blue or the on-screen button, probe.js) ---------- */
   var ui = window.PadthruButtons || null;
-  var probe = window.PadthruProbe || null;
-  if (probe) probe.init({
+  var capTest = window.PadthruProbe || null; // not 'probe': that name is the PC probe() above
+  if (capTest) capTest.init({
     send: function (msg) {
       if (!send(msg)) { probeQueue.push(msg); if (probeQueue.length > 200) probeQueue.shift(); }
     }
@@ -448,9 +448,9 @@ window.onerror = function (msg, src, line, col) {
 
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
-    if (probe && probe.isOpen()) { probe.onKey(e); return; }
+    if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
-    if (c === 406 && probe) { probe.toggle(); return; }
+    if (c === 406 && capTest) { capTest.toggle(); return; }
     // On-screen buttons, for remotes without number or color keys: OK shows the panel,
     // arrows pick a button, OK presses it.
     if (ui && (c === 13 || (c >= 37 && c <= 40))) {
@@ -470,7 +470,7 @@ window.onerror = function (msg, src, line, col) {
 
   function hudAction(act) {
     if (act === 'settings') openSettings();
-    else if (act === 'test') { if (probe) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; probe.toggle(); } }
+    else if (act === 'test') { if (capTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; capTest.toggle(); } }
     else if (act === 'usb') usbProbe();
     else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
   }
