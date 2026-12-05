@@ -29,7 +29,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.8'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.9'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -705,6 +705,17 @@ window.onerror = function (msg, src, line, col) {
     onExit: function () { showHud(4000); }
   });
 
+  /* ---------- keyboard and mouse test screen (kbtest.js) ---------- */
+  var kbTest = window.IzatonKbTest || null;
+  if (kbTest) kbTest.init({
+    send: function (msg, summary) {
+      if (!send(msg)) { probeQueue.push(msg); if (probeQueue.length > 200) probeQueue.shift(); }
+      if (summary) log(String(summary).slice(0, 470));
+    },
+    log: log,
+    onExit: function () { showHud(4000); }
+  });
+
   /* ---------- remote control ---------- */
   ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
@@ -714,6 +725,7 @@ window.onerror = function (msg, src, line, col) {
     var c = e.keyCode;
     if (pairing) { pairingInput(c); e.preventDefault(); return; }
     if (kbm && kbm.isOn()) { kbm.onKey(e); return; }
+    if (kbTest && kbTest.isOpen()) { kbTest.onKey(e); return; }
     if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
     if (c === 406 && capTest) { capTest.toggle(); return; }
@@ -738,6 +750,7 @@ window.onerror = function (msg, src, line, col) {
     if (act === 'settings') openSettings();
     else if (act === 'test') { if (capTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; capTest.toggle(); } }
     else if (act === 'kbm') { if (kbm) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; kbm.start(); } }
+    else if (act === 'kbtest') { if (kbTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; kbTest.start(); } }
     else if (act === 'usb') usbProbe();
     else if (act === 'update') updateNow();
     else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
@@ -749,7 +762,7 @@ window.onerror = function (msg, src, line, col) {
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { releaseAll(); if (kbm) kbm.stop(); log('app hidden'); }
+    if (document.hidden) { releaseAll(); if (kbm) kbm.stop(); if (kbTest) kbTest.stop(); log('app hidden'); }
     else { log('app visible'); showPicture(hdmi); }
   });
 
