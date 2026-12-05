@@ -19,6 +19,7 @@ DualShock 4, anything else a virtual Xbox 360 controller (changeable).
 """
 import argparse
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -35,7 +36,7 @@ import time
 import webbrowser
 
 APP = "Izaton"  # product name: Windows tray, exe, data folder (started from Padthru)
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 PORT = 47811
 REPO_URL = "https://github.com/TenTi1/samsungizaton"
 STALE_AFTER = 0.6  # seconds without a packet from the TV -> release all inputs
@@ -73,6 +74,10 @@ KIND_NAMES = {"xbox": "Xbox 360", "playstation": "PlayStation 4"}
 CONTROLLER_APPS = {"padthru-tv": "TV", "padthru-android": "Android TV box"}
 
 import securelink  # noqa: E402  (after the sys.path setup above)
+
+# The TV app's files, which this PC sends to a paired TV that runs another version (tv/boot.js):
+# next to the exe (PyInstaller), inside the .pyz, or the repository's tv/ folder.
+TV_APP_DIRS = [os.path.join(BUNDLE, "tv"), os.path.join(HERE, "tv"), os.path.join(os.path.dirname(HERE), "tv")]
 
 log = logging.getLogger("padthru")
 
@@ -425,6 +430,59 @@ class Pad:
         self.guide_down = None
 
 
+# ---------------------------------------------------------------- TV app updates
+
+def read_tv_file(folder, name):
+    """Text of a TV app file; works inside the .pyz too, where open() can't reach."""
+    path = os.path.join(folder, name)
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
+    except OSError:
+        loader = globals().get("__loader__")
+        if loader is None or not hasattr(loader, "get_data"):
+            raise
+        return loader.get_data(path).decode("utf-8")
+
+
+APP_MARKUP = re.compile(r"<!-- izaton:app -->\n?([\s\S]*?)<!-- /izaton:app -->")
+
+
+def app_hash(html, styles, scripts):
+    """The TV app's fingerprint; the same as appHash() in tv/main.js."""
+    parts = ["izaton-app1", "html", html]
+    for name, text in styles:
+        parts += ["css", name, text]
+    for name, text in scripts:
+        parts += ["js", name, text]
+    return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()
+
+
+def app_bundle(folder=None):
+    """The TV app as the TV keeps it: {v, h, html, styles, scripts}, or None if it isn't here.
+
+    index.html names everything: the markup between the izaton:app markers, the stylesheet
+    (link id="app-style") and the scripts (boot.js's data-scripts).
+    """
+    for d in [folder] if folder else TV_APP_DIRS:
+        try:
+            index = read_tv_file(d, "index.html")
+        except (OSError, KeyError):
+            continue
+        try:
+            html = APP_MARKUP.search(index).group(1)
+            style = re.search(r'<link id="app-style"[^>]*href="([^"]+)"', index).group(1)
+            names = re.search(r'<script src="boot.js" data-scripts="([^"]+)"', index).group(1).split()
+            styles = [[style, read_tv_file(d, style)]]
+            scripts = [[n, read_tv_file(d, n)] for n in names]
+            version = re.search(r"var VERSION = '([^']+)'", dict(scripts).get("main.js", "")).group(1)
+        except (AttributeError, OSError, KeyError, UnicodeDecodeError) as e:
+            log.warning("TV app files in %s are incomplete (%s): no TV updates", d, e)
+            return None
+        return {"v": version, "h": app_hash(html, styles, scripts), "html": html, "styles": styles, "scripts": scripts}
+    return None
+
+
 # ---------------------------------------------------------------- network bridge
 
 class Link:
@@ -454,7 +512,9 @@ class Pairing:
 
 
 class Bridge:
-    def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True, guide=None, allow_unpaired=False):
+    def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True, guide=None, allow_unpaired=False,
+                 tv_app=None):
+        self.tv_app = tv_app       # folder with the TV app files to send to TVs (None: the bundled ones)
         self.guide = guide or {}   # Guide/PS button actions (see Pad._guide_actions)
         # Pairing: a TV that isn't paired yet gets a code shown on this PC (on_pin), which
         # the user types on the TV. allow_unpaired also accepts old apps that can't pair.
@@ -650,6 +710,22 @@ class Bridge:
                  f", {hello['ua']}" if hello.get("ua") and app != "padthru-tv" else "",
                  "paired, encrypted" if link.channel else "NOT encrypted")
         self.on_change()
+        if link.channel is not None and app == "padthru-tv":
+            asyncio.ensure_future(self.offer_app(ws))
+
+    async def offer_app(self, ws):
+        """Tells a signed-in TV which TV app version this PC has; it asks for it if it runs another."""
+        bundle = app_bundle(self.tv_app)
+        if bundle is not None and ws in self.links:
+            await self.send(ws, {"app": {"v": bundle["v"], "h": bundle["h"]}})
+
+    async def send_app(self, ws, link):
+        bundle = app_bundle(self.tv_app)
+        if bundle is None:
+            return
+        log.info("sending TV app %s (%s, %d KB) to %s", bundle["v"], bundle["h"][:12],
+                 len(json.dumps(bundle)) // 1024, link.peer)
+        await self.send(ws, {"appb": bundle})
 
     # status for the tray
     def status_text(self):
@@ -779,6 +855,11 @@ class Bridge:
                     continue
                 if "probe" in msg:
                     write_probe(peer, msg["probe"])
+                    continue
+                if "getapp" in msg:
+                    # only over the encrypted link: the TV runs what it gets
+                    if link.channel is not None and link.app == "padthru-tv":
+                        await self.send_app(ws, link)
                     continue
                 idx = msg.get("i")
                 if not isinstance(idx, int) or not 0 <= idx <= 3:
@@ -1012,6 +1093,8 @@ def main():
     ap.add_argument("--allow-unpaired", action="store_true",
                     help="also accept old TV/box apps that can't pair. UNENCRYPTED: anyone on your network "
                          "could send controller input. For testing only")
+    ap.add_argument("--tv-app", metavar="FOLDER",
+                    help="send the TV app from this folder (a copy of tv/) to paired TVs instead of the built-in one")
     ap.add_argument("--port", type=int, default=PORT, help=f"TCP port (default {PORT}; the TV app expects {PORT})")
     ap.add_argument("--version", action="version", version=f"{APP} {VERSION}")
     args = ap.parse_args()
@@ -1042,7 +1125,7 @@ def main():
     if guide.get("guide_tap") or guide.get("guide_hold"):
         log.info("Guide/PS button actions: tap=%s hold=%s", guide.get("guide_tap") or "-", guide.get("guide_hold") or "-")
     allow_unpaired = args.allow_unpaired or settings.get("allow_unpaired") is True
-    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide, allow_unpaired)
+    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide, allow_unpaired, args.tv_app)
     started = {"event": threading.Event(), "error": None}
     thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), name="bridge", daemon=True)
     thread.start()

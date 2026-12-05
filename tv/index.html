@@ -4,18 +4,21 @@
 <meta charset="utf-8">
 <title>Izaton</title>
 <script src="$WEBAPIS/webapis/webapis.js"></script>
-<link rel="stylesheet" href="style.css">
+<link id="app-style" rel="stylesheet" href="style.css">
 </head>
 <body>
 
+<div id="app">
+<!-- izaton:app -->
 <div id="hud" class="card">
-  <div class="title">Izaton <span class="build">build 6</span></div>
+  <div class="title">Izaton <span class="build" id="ver"></span></div>
   <div id="err" class="err"></div>
+  <div id="note" class="note"></div>
   <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
   <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
   <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
   <div class="buttons" id="hud-buttons">
-    <button data-act="settings">Ayarlar</button><button data-act="test">Yetenek testi</button><button data-act="usb">USB testi</button><button data-act="hide">Gizle</button>
+    <button data-act="settings">Ayarlar</button><button data-act="test">Yetenek testi</button><button data-act="usb">USB testi</button><button data-act="update">Güncelle</button><button data-act="hide">Gizle</button>
   </div>
   <div class="keys"><b>◀ ▶</b> seç &nbsp; <b>OK</b> bas &nbsp; <b>1–4</b> HDMI &nbsp; <b>Back</b> çıkış &nbsp; (panel kapalıyken OK açar)</div>
 </div>
@@ -46,6 +49,8 @@
   <div class="hint" id="pair-msg">The code is on your PC screen.</div>
   <div class="keys">Kodu rakam tuşlarıyla yaz, ya da <b>▲ ▼</b> rakam seç, <b>OK</b> al &nbsp; <b>◀</b> sil &nbsp; <b>Back</b> iptal</div>
 </div>
+<!-- /izaton:app -->
+</div>
 
 <script>
 window.onerror = function (msg, src, line, col) {
@@ -53,9 +58,8 @@ window.onerror = function (msg, src, line, col) {
   if (el) { el.textContent = 'JS error: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + line + ':' + col + ')'; el.style.display = 'block'; }
 };
 </script>
-<script src="securelink.js"></script>
-<script src="ui.js"></script>
-<script src="probe.js"></script>
-<script src="main.js"></script>
+<!-- The app's own files: boot.js runs these, or the newer copy the paired PC sent (see boot.js).
+     The PC sends what's between the izaton:app markers, the stylesheet and these scripts. -->
+<script src="boot.js" data-scripts="securelink.js ui.js probe.js main.js"></script>
 </body>
 </html>

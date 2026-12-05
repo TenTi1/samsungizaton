@@ -12,6 +12,10 @@
  * The link to the PC is paired and encrypted (securelink.js): the first time, the PC
  * shows a 6-digit code that is typed here. After that every connection signs in with
  * the pairing key and every message is encrypted and authenticated.
+ *
+ * Updates: the installed package is a shell (boot.js). When the paired PC has a different
+ * version of these files, it sends them over the encrypted link, boot.js keeps them and
+ * runs them from the next start on. "Güncelle" on screen asks for them right away.
  */
 // Any script error is shown on screen (and sent to the PC log once connected), so a
 // problem on a real TV can be read off a photo instead of failing silently.
@@ -25,7 +29,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0-izaton.6'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.7'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -50,6 +54,11 @@ window.onerror = function (msg, src, line, col) {
   var channel = null;     // SecureLink.Channel of the verified link
   var pairing = null;     // the pairing screen's state while it's open
   var pauseUntil = 0;     // no reconnecting before this (pairing cancelled)
+  var Boot = window.IzatonBoot || null; // boot.js: which copy of the app runs, keeps updates
+  var startedAt = Date.now();
+  var appOffer = null;    // {v, h}: the TV app version the PC has
+  var updateAsked = false, updating = false;
+  var noteTimer = null;
 
   // This TV's id, made once; the PC keeps one pairing key per TV id.
   var tvId = SecureLink.fromHex(store.get('tvid', ''), SecureLink.ID_LEN);
@@ -66,6 +75,15 @@ window.onerror = function (msg, src, line, col) {
   function toggleHud() {
     var h = $('hud');
     if (h.className.indexOf('hidden') >= 0) showHud(0); else { clearTimeout(hudTimer); h.className = 'card hidden'; }
+  }
+  // A line under the title for update news; ms = 0 keeps it.
+  function note(msg, ms) {
+    var el = $('note');
+    if (!el) return;
+    el.textContent = msg; el.style.display = msg ? 'block' : 'none';
+    clearTimeout(noteTimer);
+    if (msg && ms) noteTimer = setTimeout(function () { el.style.display = 'none'; }, ms);
+    if (msg) showHud(ms ? ms + 1000 : 0);
   }
   function send(obj) {
     if (link && channel && link.readyState === 1) { try { link.send(channel.seal(JSON.stringify(obj))); return true; } catch (e) {} }
@@ -251,7 +269,7 @@ window.onerror = function (msg, src, line, col) {
   }
 
   function connected(ws, addr, ch) {
-    link = ws; channel = ch; connecting = false;
+    link = ws; channel = ch; connecting = false; appOffer = null; updating = false;
     text('pc', 'Connected to ' + pcName + ' (paired, encrypted)', 'ok'); showHud(4000);
     while (logQueue.length) send({ log: logQueue.shift() });
     while (probeQueue.length) send(probeQueue.shift());
@@ -263,6 +281,8 @@ window.onerror = function (msg, src, line, col) {
       var m; try { m = JSON.parse(t); } catch (e) { return; }
       if (m.r) rumble[m.r[0]] = [m.r[1] / 255, m.r[2] / 255];
       if (m.k) { pcKind[m.k[0]] = m.k[1]; showPad(m.k[0]); }
+      if (m.app) appOffered(m.app);
+      if (m.appb) appArrived(m.appb);
     };
     ws.onerror = function () {};
     ws.onclose = function () {
@@ -406,6 +426,92 @@ window.onerror = function (msg, src, line, col) {
     failures = 0; pauseUntil = 0;
     if (link) { var old = link; link = null; channel = null; try { old.close(); } catch (e) {} }
     connect();
+  }
+
+  /* ---------- updates from the PC (see boot.js) ---------- */
+  // The same fingerprint as app_bundle() in pc/padthru.py: SHA-256 over the markup, the
+  // stylesheets and the scripts, with their names, joined by zero bytes.
+  function appHash(html, styles, scripts) {
+    var parts = ['izaton-app1', 'html', html], i;
+    for (i = 0; i < styles.length; i++) parts.push('css', styles[i][0], styles[i][1]);
+    for (i = 0; i < scripts.length; i++) parts.push('js', scripts[i][0], scripts[i][1]);
+    return SecureLink.toHex(SecureLink.sha256(SecureLink.utf8(parts.join('\u0000'))));
+  }
+
+  // The fingerprint of the copy that runs now. For the PC's copy boot.js knows it; for the
+  // files inside the package they are read back once (cb('') if that doesn't work).
+  var ownHash = Boot && Boot.mode === 'pc' ? Boot.hash : '';
+  function runningHash(cb) {
+    if (ownHash) { cb(ownHash); return; }
+    var names = ['index.html', 'style.css'].concat(Boot ? Boot.embeddedScripts : []), files = {}, left = names.length, bad = false;
+    names.forEach(function (n) {
+      var x = new XMLHttpRequest();
+      var done = function () {
+        // packaged files answer with status 0
+        if ((x.status === 200 || x.status === 0) && x.responseText) files[n] = x.responseText; else bad = true;
+        if (--left) return;
+        if (bad) { cb(''); return; }
+        var m = /<!-- izaton:app -->\n?([\s\S]*?)<!-- \/izaton:app -->/.exec(files['index.html']);
+        if (!m) { cb(''); return; }
+        ownHash = appHash(m[1], [['style.css', files['style.css']]],
+          Boot.embeddedScripts.map(function (s) { return [s, files[s]]; }));
+        cb(ownHash);
+      };
+      try { x.open('GET', n, true); x.onload = done; x.onerror = function () { bad = true; done(); }; x.send(); }
+      catch (e) { bad = true; done(); }
+    });
+  }
+
+  function runningVersion() { return Boot && Boot.mode === 'pc' && Boot.version ? Boot.version : VERSION; }
+  function showVersion() {
+    var el = $('ver');
+    if (el) el.textContent = 'v' + runningVersion() + (Boot && Boot.mode === 'pc' ? ' · PC\'den güncellendi' : '');
+  }
+
+  // The PC says which version it has (right after sign-in).
+  function appOffered(a) {
+    if (!a || typeof a.v !== 'string' || typeof a.h !== 'string') return;
+    appOffer = a;
+    if (!Boot || !Boot.install) return; // an app without boot.js can't take updates
+    runningHash(function (h) {
+      if (h === a.h) {
+        if (updateAsked) note('Güncel: v' + runningVersion() + ' (PC ile aynı)', 5000);
+        updateAsked = false;
+        return;
+      }
+      log('PC has TV app ' + a.v + ' (' + a.h.slice(0, 12) + '), running ' + runningVersion() + ' (' + (h || '?').slice(0, 12) + ')');
+      // Right after starting, or with no controller in use, update at once; otherwise ask.
+      var idle = true;
+      for (var k in pads) idle = false;
+      if (updateAsked || idle || Date.now() - startedAt < 60000) fetchUpdate();
+      else note('PC\'de yeni sürüm var (v' + a.v + '). Yüklemek için Güncelle\'ye bas.', 0);
+    });
+  }
+  function fetchUpdate() {
+    if (updating) return;
+    updating = true;
+    note('Güncelleme PC\'den alınıyor…', 0);
+    if (!send({ getapp: 1 })) { updating = false; note('PC\'ye bağlı değil.', 5000); }
+  }
+  function appArrived(b) {
+    if (!updating) return;
+    updating = false; updateAsked = false;
+    var ok = b && typeof b.html === 'string' && b.styles && b.scripts;
+    if (ok) { try { ok = appHash(b.html, b.styles, b.scripts) === b.h; } catch (e) { ok = false; } }
+    if (!ok || !Boot.install(b)) { note('Güncelleme kaydedilemedi.', 8000); log('update from the PC rejected or not saved'); return; }
+    log('installed TV app ' + b.v + ' from the PC, restarting');
+    note('v' + b.v + ' yüklendi, yeniden başlatılıyor…', 0);
+    releaseAll();
+    setTimeout(function () { Boot.reload(); }, 800);
+  }
+  // The on-screen "Güncelle" button.
+  function updateNow() {
+    if (!Boot || !Boot.install) { note('Bu kurulum güncelleme alamıyor; Izaton.wgt\'yi yeniden kur.', 8000); return; }
+    if (!link) { note('PC\'ye bağlı değil.', 5000); return; }
+    if (!appOffer) { note('PC\'deki Izaton güncelleme göndermiyor. Önce Izaton.exe\'yi güncelle.', 8000); return; }
+    updateAsked = true;
+    note('Kontrol ediliyor…', 0);
+    appOffered(appOffer);
   }
 
   /* ---------- controllers ---------- */
@@ -613,6 +719,7 @@ window.onerror = function (msg, src, line, col) {
     if (act === 'settings') openSettings();
     else if (act === 'test') { if (capTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; capTest.toggle(); } }
     else if (act === 'usb') usbProbe();
+    else if (act === 'update') updateNow();
     else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
   }
   if (ui) {
@@ -630,8 +737,12 @@ window.onerror = function (msg, src, line, col) {
   try { tizen.tvwindow.addVideoResolutionChangeListener(function () { setTimeout(describeSignal, 300); }, 'MAIN'); } catch (e) {}
 
   showHud(0);
+  showVersion();
+  if (Boot && Boot.note) { note(Boot.note, 15000); log('boot: ' + Boot.note); }
   showPicture(0);
   log(describeTv());
   connect();
   setInterval(poll, POLL_MS);
+  // Up and running: boot.js keeps this copy (a PC copy that never gets here is dropped).
+  if (Boot) Boot.ok();
 })();

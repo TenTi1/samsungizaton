@@ -367,9 +367,11 @@ def test_tv_app():
     started["event"].wait(5)
     store = os.path.join(padthru.DATA_DIR, "tv-storage.json")
 
-    def start_tv():
+    def start_tv(boot=None):
+        env = dict(os.environ, IZATON_BOOT=boot) if boot else None
         proc = subprocess.Popen([node, os.path.join(HERE, "tv_app_harness.js"), os.path.join(ROOT, "tv"), "127.0.0.1",
-                                 str(port), store], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+                                 str(port), store], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+                                env=env)
         lines = queue.Queue()
         threading.Thread(target=lambda: [lines.put(json.loads(x)) for x in proc.stdout], daemon=True).start()
         return proc, lines
@@ -427,6 +429,33 @@ def test_tv_app():
     finally:
         proc.kill()
         proc.wait()
+
+    # updates (tv/boot.js): the PC offers its TV app version, a TV that runs another asks for it
+    bundle = padthru.app_bundle()
+    check(bundle is not None and bundle["v"] and len(bundle["h"]) == 64, "the PC finds the TV app files: %s" % (bundle or {}).get("v"))
+    for boot, wants, what in (("pc:" + "0" * 64, True, "a TV running an older copy from the PC gets the PC's version"),
+                              ("embedded", False, "a TV running the same files from its package (fingerprints match) is left alone"),
+                              ("pc:" + bundle["h"], False, "a TV that already has the PC's copy is left alone")):
+        time.sleep(0.8)
+        proc, lines = start_tv(boot)
+        try:
+            seen = []
+            end = time.time() + 6
+            while time.time() < end and not any("reload" in m for m in seen):
+                try:
+                    seen.append(lines.get(timeout=0.2))
+                except queue.Empty:
+                    pass
+            got = [m for m in seen if "installed" in m]
+            if wants:
+                check(got and got[0]["installed"] == bundle["v"] and got[0]["hash"] == bundle["h"]
+                      and any("reload" in m for m in seen), what + " (the TV checks the fingerprint, keeps it, restarts)")
+            else:
+                check(not got and any("paired, encrypted" in str(m.get("pc", "")) for m in seen), what)
+            check(any("bootOk" in m for m in seen), "  and tells boot.js it started")
+        finally:
+            proc.kill()
+            proc.wait()
     bridge.stop()
     thread.join(3)
 

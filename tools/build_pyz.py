@@ -59,6 +59,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for name in ("padthru.py", "securelink.py", "vpad_linux.py"):
             shutil.copy(os.path.join(ROOT, "pc", name), tmp)
+        # the TV app, which the PC sends to paired TVs that run another version (tv/boot.js)
+        shutil.copytree(os.path.join(ROOT, "tv"), os.path.join(tmp, "tv"),
+                        ignore=shutil.ignore_patterns("config.xml", "*.png"))
         with open(os.path.join(tmp, "__main__.py"), "w", encoding="utf-8", newline="\n") as f:
             f.write(MAIN)
         os.makedirs(os.path.join(tmp, "licenses"))

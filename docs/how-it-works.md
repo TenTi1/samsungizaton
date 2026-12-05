@@ -63,6 +63,18 @@ Each message below is JSON, sent as a binary frame `counter (8 bytes) | cipherte
 | TV → PC | `{"log": "..."}` | Diagnostic line, written to the PC log. |
 | TV → PC | `{"probe": {"test": "keydown", "t": 0, "data": {..}}}` | One result of the capability test (Blue), written as a JSON line to `probe.log`. |
 | TV → PC / PC → TV | `{"ping": t}` / `{"pong": t}` | Round-trip check. |
+| PC → TV | `{"app": {"v": "0.6.0-izaton.7", "h": <sha-256>}}` | Right after sign-in: the TV app version this PC has (see *TV app updates*). |
+| TV → PC | `{"getapp": 1}` | Send me that version. |
+| PC → TV | `{"appb": {"v", "h", "html", "styles": [[name, text]], "scripts": [[name, text]]}}` | The TV app's files. |
+
+### TV app updates
+
+A Samsung TV only lets Samsung and its partners install packages, so a sideloaded app can't reinstall itself. Instead the installed package is a shell: `tv/boot.js` runs either the files inside the package or a newer copy the paired PC sent, kept in `localStorage`.
+
+- The PC reads the TV app from its own copy of `tv/` (bundled into `Izaton.exe` and the `.pyz`): the markup between the `<!-- izaton:app -->` markers in `index.html`, the stylesheet `link#app-style` and the scripts named in boot.js's `data-scripts`. The fingerprint `h` is SHA-256 over `"izaton-app1", "html", markup, "css", name, text, …, "js", name, text, …` joined by zero bytes (`app_hash()` / `appHash()`).
+- The TV compares `h` with the copy it runs (for the packaged files it reads them back once). If they differ it asks with `getapp`, right away when it has just started or no controller is in use, otherwise when **Güncelle** is pressed. It checks the fingerprint of what arrives, saves it and restarts.
+- Only a signed-in, encrypted link carries updates, so only the paired PC can change the TV's code. The PC is already trusted with the controller input; the TV app itself has no more privileges than its package grants.
+- If the PC's copy fails to start (a script error before `main.js` reports in, or two starts in a row that never got there), boot.js deletes it and runs the packaged files, and says so on screen.
 
 ### Pairing and encryption
 
@@ -79,6 +91,7 @@ Why not TLS (`wss://`)? The TV's browser would need to trust a self-signed certi
 | Path | What it is |
 |---|---|
 | `tv/config.xml` | Tizen manifest (package `PadthruApp`, privileges) |
+| `tv/boot.js` | Loader: runs the packaged app or the update from the PC (see *TV app updates*) |
 | `tv/main.js` | Everything the TV app does |
 | `tv/probe.js` | Capability test (Blue): keyboard, mouse, Pointer Lock, microphone ([docs](capability-test.md)) |
 | `tv/securelink.js`, `pc/securelink.py` | Pairing and encryption (see above) |
