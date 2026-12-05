@@ -26,6 +26,9 @@ foreach ($f in 'config.xml', 'index.html', 'boot.js', 'securelink.js', 'main.js'
 $zip.Dispose()
 
 Write-Host '==> PC app (Izaton.exe)'
+# The build number the exe compares with the newest release (pc/updater.py); 0 = a local build.
+$build = if ($env:IZATON_BUILD) { [int]$env:IZATON_BUILD } else { 0 }
+[IO.File]::WriteAllText((Join-Path $root 'pc\build_info.py'), "BUILD = $build`n")
 python -m pip install --quiet -r (Join-Path $root 'pc\requirements.txt') pyinstaller
 $pc = Join-Path $root 'pc'
 $work = Join-Path $root 'build'

@@ -37,6 +37,9 @@ jobs:
       - name: Keyboard and mouse from the TV
         run: python -I tests/keyboard_mouse.py
 
+      - name: Izaton.exe self-update (fake GitHub on localhost)
+        run: python -I tests/updater.py
+
       - name: Build padthru-linux.pyz
         run: python tools/build_pyz.py
 

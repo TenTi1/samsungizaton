@@ -1192,6 +1192,106 @@ def run_tray(bridge):
         save_settings(keyboard_mouse=on)
         bridge.set_kbm_enabled(on)
 
+    # ---- updates (updater.py): tray menu "Check for updates" / "Update to build N"
+    import updater
+    upd = {"rel": None, "busy": False}
+
+    def set_token(icon=None, item=None):
+        """Asks for the GitHub key the private repository's downloads need. True if one was saved."""
+        if not message_box(f"{APP} downloads its updates from your private GitHub repository, so it needs "
+                           "a key that can only read it. This is needed once.\n\n"
+                           "Yes opens GitHub with everything filled in: under 'Repository access' pick "
+                           "'Only select repositories' and choose samsungizaton, then press 'Generate token' "
+                           "and copy the key (github_pat_...).\n\nOpen GitHub now?", yes_no=True):
+            return False
+        webbrowser.open(updater.TOKEN_PAGE)
+        token = updater.ask_token(APP)
+        if not token:
+            return False
+        save_settings(update_token=token)
+        log.info("update key saved")
+        return True
+
+    def check_updates(icon, manual):
+        token = load_settings().get("update_token")
+        if not token:
+            if not manual or not set_token():
+                return
+            token = load_settings().get("update_token")
+        try:
+            rel = updater.check(token)
+        except updater.UpdateError as e:
+            log.warning("update check: %s", e)
+            if manual:
+                message_box(f"Could not check for updates:\n{e}", error=True)
+            return
+        new = rel is not None and (upd["rel"] or {}).get("build") != rel["build"]
+        upd["rel"] = rel
+        changed()
+        if rel is None:
+            log.info("update check: build %d is the newest", updater.BUILD)
+            if manual:
+                message_box(f"{APP} is up to date (build {updater.BUILD}).")
+            return
+        log.info("update available: %s (this is build %d)", rel["tag"], updater.BUILD)
+        if manual:
+            install_update(icon)
+        elif new:
+            try:
+                icon.notify(f"Build {rel['build']} is ready. Tray menu: Update.", f"{APP} update")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def install_update(icon):
+        rel = upd["rel"]
+        if rel is None or upd["busy"]:
+            return
+        if not getattr(sys, "frozen", False):
+            message_box(f"Build {rel['build']} is out. This copy runs from source: update it with git pull.")
+            return
+        if not message_box(f"Update {APP} to build {rel['build']} now (this is build {updater.BUILD})?\n\n"
+                           f"{APP} closes and opens again in a few seconds; the TV reconnects by itself "
+                           "and takes the new TV app too.", yes_no=True):
+            return
+        upd["busy"] = True
+        changed()
+        exe = sys.executable
+        try:
+            new = updater.download(rel, load_settings().get("update_token") or "", os.path.splitext(exe)[0] + ".new.exe")
+            updater.swap_in(new, exe)
+            log.info("updated to %s, restarting", rel["tag"])
+            updater.relaunch(exe, ["--updated"])
+        except (updater.UpdateError, OSError) as e:
+            upd["busy"] = False
+            changed()
+            log.error("update failed: %s", e)
+            message_box(f"The update failed:\n{e}", error=True)
+            return
+        bridge.stop()
+        icon.stop()
+
+    def in_thread(fn, *args):
+        threading.Thread(target=fn, args=args, daemon=True).start()
+
+    def update_label(item):
+        if upd["busy"]:
+            return "Updating…"
+        rel = upd["rel"]
+        return f"Update to build {rel['build']}" if rel else "Check for updates"
+
+    def update_clicked(icon, item):
+        if upd["rel"]:
+            in_thread(install_update, icon)
+        else:
+            in_thread(check_updates, icon, True)
+
+    def auto_check(icon):
+        time.sleep(20)
+        while True:
+            if load_settings().get("update_token"):
+                check_updates(icon, False)
+            time.sleep(6 * 3600)
+
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: bridge.status_text(), None, enabled=False),
         pystray.MenuItem(lambda item: "This PC: " + (", ".join(local_addresses()[:2]) or "unknown"), None, enabled=False),
@@ -1205,7 +1305,10 @@ def run_tray(bridge):
         pystray.MenuItem("Start with Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
         pystray.MenuItem("Open log", open_log),
         pystray.MenuItem("Open TV test results", open_probe),
-        pystray.MenuItem("Help and updates", lambda icon, item: webbrowser.open(REPO_URL)),
+        pystray.MenuItem(update_label, update_clicked, enabled=lambda item: not upd["busy"]),
+        pystray.MenuItem("Update key…", lambda icon, item: in_thread(set_token)),
+        pystray.MenuItem(lambda item: f"{APP} {VERSION}, build {updater.BUILD or 'dev'}", None, enabled=False),
+        pystray.MenuItem("Help", lambda icon, item: webbrowser.open(REPO_URL)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(f"Quit {APP}", quit_app),
     )
@@ -1236,10 +1339,25 @@ def run_tray(bridge):
                     pass
             changed()
 
-    icon.run(setup=first_run)
+    def setup(icon):
+        first_run(icon)
+        threading.Thread(target=auto_check, args=(icon,), daemon=True).start()
+
+    icon.run(setup=setup)
 
 
 # ---------------------------------------------------------------- entry point
+
+def wait_for_port(port, secs=20.0):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        with socket.socket() as s:
+            try:
+                s.bind(("0.0.0.0", port))
+                return
+            except OSError:
+                pass
+        time.sleep(0.5)
 
 def main():
     ap = argparse.ArgumentParser(prog="padthru", description=f"{APP} {VERSION} PC app ({REPO_URL})")
@@ -1262,6 +1380,7 @@ def main():
                     help="send the TV app from this folder (a copy of tv/) to paired TVs instead of the built-in one")
     ap.add_argument("--port", type=int, default=PORT, help=f"TCP port (default {PORT}; the TV app expects {PORT})")
     ap.add_argument("--version", action="version", version=f"{APP} {VERSION}")
+    ap.add_argument("--updated", action="store_true", help=argparse.SUPPRESS)  # started by the old exe after an update
     args = ap.parse_args()
     console = args.console or not IS_WINDOWS  # no tray on Linux: it runs as a service or in a terminal
 
@@ -1296,6 +1415,8 @@ def main():
                  "Turn it on with --require-pairing or \"require_pairing\": true in %s", SETTINGS_PATH)
     bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide, allow_unpaired, args.tv_app,
                     require_pairing)
+    if args.updated:
+        wait_for_port(args.port)  # the old exe may still be closing
     started = {"event": threading.Event(), "error": None}
     thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), name="bridge", daemon=True)
     thread.start()
@@ -1306,6 +1427,11 @@ def main():
                     f"{APP} (or the original Padthru) is probably already running."
                     + (" Look for its icon next to the clock." if IS_WINDOWS else ""), error=True)
         return 1
+    if getattr(sys, "frozen", False) and IS_WINDOWS:
+        import updater
+        updater.clean_up(sys.executable)
+        if args.updated:
+            log.info("%s updated: now build %s", APP, updater.BUILD)
 
     if console:
         if not IS_WINDOWS:
