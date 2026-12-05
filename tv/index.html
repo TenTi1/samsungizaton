@@ -9,7 +9,8 @@
 <body>
 
 <div id="hud" class="card">
-  <div class="title">Izaton</div>
+  <div class="title">Izaton <span class="build">build 3</span></div>
+  <div id="err" class="err"></div>
   <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
   <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
   <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
@@ -39,6 +40,12 @@
   <pre id="probe-out"></pre>
 </div>
 
+<script>
+window.onerror = function (msg, src, line, col) {
+  var el = document.getElementById('err');
+  if (el) { el.textContent = 'JS error: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + line + ':' + col + ')'; el.style.display = 'block'; }
+};
+</script>
 <script src="ui.js"></script>
 <script src="probe.js"></script>
 <script src="main.js"></script>

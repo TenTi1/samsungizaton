@@ -9,10 +9,19 @@
  * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Blue = capability
  * test (keyboard, mouse, microphone; see probe.js), Back = exit.
  */
+// Any script error is shown on screen (and sent to the PC log once connected), so a
+// problem on a real TV can be read off a photo instead of failing silently.
+window.onerror = function (msg, src, line, col) {
+  var t = 'JS error: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + line + ':' + col + ')';
+  try { var el = document.getElementById('err'); el.textContent = t; el.style.display = 'block'; } catch (e) {}
+  try { if (window.padthruLog) window.padthruLog(t); } catch (e) {}
+  return false;
+};
+
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0';
+  var VERSION = '0.5.0-izaton.3'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -50,6 +59,7 @@
     if (link && link.readyState === 1) { try { link.send(JSON.stringify(obj)); return true; } catch (e) {} }
     return false;
   }
+  window.padthruLog = function (m) { log(m); };
   function log(msg) {
     msg = new Date().toISOString().slice(11, 23) + ' ' + msg;
     if (!send({ log: msg })) { logQueue.push(msg); if (logQueue.length > 40) logQueue.shift(); }

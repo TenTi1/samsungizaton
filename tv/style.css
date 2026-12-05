@@ -52,3 +52,5 @@ body.probing { cursor: default; }
   border: 2px solid transparent; border-radius: 10px; padding: 6px 18px;
 }
 .buttons button.focus { background: #2f6fde; border-color: #9cc0ff; }
+.build { font-size: 18px; font-weight: normal; color: #93a1b0; margin-left: 10px; }
+.err { display: none; color: #ffcf4d; font-size: 21px; margin-bottom: 8px; }
