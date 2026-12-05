@@ -1,0 +1,257 @@
+/*
+ * Izaton keyboard and mouse test screen (on-screen button "Klavye testi").
+ *
+ * Draws a keyboard (Turkish Q labels, keys found by their physical KeyboardEvent.code)
+ * and a mouse. A key or button that was pressed once stays green; while it is held down
+ * it lights up yellow. Keys that aren't on the drawing are listed by name, and the last
+ * key shows its code, key and keyCode, so it's easy to see what the TV lets through.
+ * Nothing goes to the PC as input; when the screen closes, the results go to probe.log.
+ *
+ * Leave with Back on the remote, or by holding Esc for 2 s (the TV reports Esc with the
+ * Back keyCode 10009 but keeps code "Escape").
+ *
+ * Plain ES5, like main.js.
+ */
+(function () {
+  'use strict';
+
+  var EXIT_HOLD_MS = 2000;
+
+  // [code, label, width in key units]; null = a gap of that width
+  var MAIN = [
+    [['Escape', 'Esc'], [null, 0.5], ['F1'], ['F2'], ['F3'], ['F4'], [null, 0.5], ['F5'], ['F6'], ['F7'], ['F8'], [null, 0.5], ['F9'], ['F10'], ['F11'], ['F12']],
+    [['Backquote', '"'], ['Digit1', '1'], ['Digit2', '2'], ['Digit3', '3'], ['Digit4', '4'], ['Digit5', '5'], ['Digit6', '6'], ['Digit7', '7'], ['Digit8', '8'], ['Digit9', '9'], ['Digit0', '0'], ['Minus', '*'], ['Equal', '-'], ['Backspace', '⌫', 2]],
+    [['Tab', 'Tab', 1.5], ['KeyQ', 'Q'], ['KeyW', 'W'], ['KeyE', 'E'], ['KeyR', 'R'], ['KeyT', 'T'], ['KeyY', 'Y'], ['KeyU', 'U'], ['KeyI', 'I'], ['KeyO', 'O'], ['KeyP', 'P'], ['BracketLeft', 'Ğ'], ['BracketRight', 'Ü'], ['Enter', 'Enter', 1.5]],
+    [['CapsLock', 'Caps', 1.75], ['KeyA', 'A'], ['KeyS', 'S'], ['KeyD', 'D'], ['KeyF', 'F'], ['KeyG', 'G'], ['KeyH', 'H'], ['KeyJ', 'J'], ['KeyK', 'K'], ['KeyL', 'L'], ['Semicolon', 'Ş'], ['Quote', 'İ'], ['Backslash', ','], [null, 1.25]],
+    [['ShiftLeft', 'Shift', 1.25], ['IntlBackslash', '<'], ['KeyZ', 'Z'], ['KeyX', 'X'], ['KeyC', 'C'], ['KeyV', 'V'], ['KeyB', 'B'], ['KeyN', 'N'], ['KeyM', 'M'], ['Comma', 'Ö'], ['Period', 'Ç'], ['Slash', '.'], ['ShiftRight', 'Shift', 2.75]],
+    [['ControlLeft', 'Ctrl', 1.5], ['MetaLeft', 'Win', 1.25], ['AltLeft', 'Alt', 1.25], ['Space', '', 6], ['AltRight', 'AltGr', 1.25], ['MetaRight', 'Win', 1.25], ['ContextMenu', 'Menü', 1.25], ['ControlRight', 'Ctrl', 1.5]]
+  ];
+  var NAV = [
+    [['PrintScreen', 'PrtSc'], ['ScrollLock', 'ScrLk'], ['Pause', 'Pause']],
+    [['Insert', 'Ins'], ['Home', 'Home'], ['PageUp', 'PgUp']],
+    [['Delete', 'Del'], ['End', 'End'], ['PageDown', 'PgDn']],
+    [[null, 3]],
+    [[null, 1], ['ArrowUp', '▲'], [null, 1]],
+    [['ArrowLeft', '◀'], ['ArrowDown', '▼'], ['ArrowRight', '▶']]
+  ];
+  var PAD = [
+    [[null, 4]],
+    [['NumLock', 'Num'], ['NumpadDivide', '/'], ['NumpadMultiply', '*'], ['NumpadSubtract', '-']],
+    [['Numpad7', '7'], ['Numpad8', '8'], ['Numpad9', '9'], ['NumpadAdd', '+']],
+    [['Numpad4', '4'], ['Numpad5', '5'], ['Numpad6', '6'], ['NumpadDecimal', ',']],
+    [['Numpad1', '1'], ['Numpad2', '2'], ['Numpad3', '3'], ['NumpadEnter', 'Ent']],
+    [['Numpad0', '0', 2], [null, 2]]
+  ];
+  var MOUSE = [[0, 'Sol'], [1, 'Orta'], [2, 'Sağ'], [3, 'Geri'], [4, 'İleri']];
+
+  var host = null;               // { send(probeMsg), log } from main.js
+  var open = false, built = false;
+  var els = {};                  // code → element
+  var hits = {};                 // code → number of presses
+  var extra = {};                // codes that aren't on the drawing
+  var mouseHits = {}, wheel = { up: 0, down: 0, left: 0, right: 0 };
+  var moved = 0, lockedMoves = 0, keyLog = [];
+  var exitTimer = null, startedAt = 0;
+
+  function $(id) { return document.getElementById(id); }
+  function locked() { return document.pointerLockElement || document.webkitPointerLockElement || null; }
+
+  function keyEl(code, label, w) {
+    var d = document.createElement('div');
+    d.style.width = (w || 1) * 62 - 6 + 'px';
+    if (!code) { d.className = 'kt-gap'; return d; }
+    d.className = 'kt-key';
+    d.textContent = label === undefined ? code : label;
+    els[code] = d;
+    return d;
+  }
+
+  function block(rows, cls) {
+    var b = document.createElement('div');
+    b.className = 'kt-block ' + (cls || '');
+    rows.forEach(function (row) {
+      var r = document.createElement('div');
+      r.className = 'kt-row';
+      row.forEach(function (k) { r.appendChild(keyEl(k[0], k[1], k[2] || (k[0] ? 1 : k[1]))); });
+      b.appendChild(r);
+    });
+    return b;
+  }
+
+  function build() {
+    if (built) return;
+    var kb = $('kt-keys'), ms = $('kt-mouse');
+    if (!kb || !ms) return;
+    kb.appendChild(block(MAIN));
+    kb.appendChild(block(NAV));
+    kb.appendChild(block(PAD));
+    MOUSE.forEach(function (m) {
+      var d = document.createElement('div');
+      d.className = 'kt-key kt-mb';
+      d.textContent = m[1];
+      els['mouse' + m[0]] = d;
+      ms.appendChild(d);
+    });
+    ['up', 'down', 'left', 'right'].forEach(function (w) {
+      var d = document.createElement('div');
+      d.className = 'kt-key kt-mb';
+      d.textContent = { up: 'Teker ▲', down: 'Teker ▼', left: 'Teker ◀', right: 'Teker ▶' }[w];
+      els['wheel-' + w] = d;
+      ms.appendChild(d);
+    });
+    built = true;
+  }
+
+  function paint(code) {
+    var d = els[code];
+    if (!d) return;
+    var cls = d.className.replace(/ ?kt-(hit|down)/g, '');
+    if (hits[code]) cls += ' kt-hit';
+    d.className = cls;
+  }
+  function setDown(code, on) {
+    var d = els[code];
+    if (!d) return;
+    d.className = d.className.replace(/ ?kt-down/g, '') + (on ? ' kt-down' : '');
+  }
+  function flash(code) {
+    setDown(code, true);
+    setTimeout(function () { setDown(code, false); }, 180);
+  }
+
+  function status() {
+    var drawn = 0, got = 0;
+    for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0) { drawn++; if (hits[c]) got++; }
+    var other = Object.keys(extra);
+    $('kt-count').textContent = got + ' / ' + drawn + ' tuş';
+    $('kt-extra').textContent = other.length ? 'Çizimde olmayanlar: ' + other.join('  ') : '';
+    $('kt-move').textContent = 'Hareket: ' + moved + (lockedMoves ? ' (kilitli: ' + lockedMoves + ')' : '') + (locked() ? ' · fare kilitli' : '');
+  }
+
+  function onKey(e) {
+    e.preventDefault();
+    var code = e.code || '';
+    $('kt-last').textContent = 'Son tuş: code "' + code + '" · key "' + e.key + '" · keyCode ' + e.keyCode + (e.repeat ? ' (tekrar)' : '');
+    if (e.keyCode === 10009 && code !== 'Escape') { close(); return; }   // Back on the remote
+    if (code === 'Escape' && !exitTimer) exitTimer = setTimeout(close, EXIT_HOLD_MS);
+    if (!code) code = 'keyCode' + e.keyCode;
+    if (e.repeat || (els[code] && els[code].className.indexOf('kt-down') >= 0)) return;
+    hits[code] = (hits[code] || 0) + 1;
+    if (!els[code]) extra[code] = 1;
+    if (keyLog.length < 400) keyLog.push([code, e.key, e.keyCode]);
+    paint(code); setDown(code, true); status();
+  }
+
+  function onKeyUp(e) {
+    if (!open) return;
+    e.preventDefault();
+    var code = e.code || ('keyCode' + e.keyCode);
+    if (code === 'Escape') { clearTimeout(exitTimer); exitTimer = null; }
+    setDown(code, false);
+  }
+
+  function onDown(e) {
+    if (!open) return;
+    e.preventDefault();
+    var c = 'mouse' + e.button;
+    mouseHits[e.button] = (mouseHits[e.button] || 0) + 1;
+    hits[c] = 1; paint(c); setDown(c, true);
+  }
+  function onUp(e) {
+    if (!open) return;
+    e.preventDefault();
+    setDown('mouse' + e.button, false);
+  }
+  function onWheel(e) {
+    if (!open) return;
+    e.preventDefault();
+    var ws = [];
+    if (e.deltaY < 0) ws.push('up'); else if (e.deltaY > 0) ws.push('down');
+    if (e.deltaX < 0) ws.push('left'); else if (e.deltaX > 0) ws.push('right');
+    ws.forEach(function (w) { wheel[w]++; hits['wheel-' + w] = 1; paint('wheel-' + w); flash('wheel-' + w); });
+  }
+  function onMove(e) {
+    if (!open) return;
+    moved++;
+    if (locked()) lockedMoves++;
+    var dot = $('kt-dot'), pad = $('kt-pad');
+    if (dot && pad) {
+      var x, y;
+      if (locked()) {
+        x = (parseFloat(dot.style.left) || 150) + (e.movementX || 0);
+        y = (parseFloat(dot.style.top) || 90) + (e.movementY || 0);
+      } else {
+        var r = pad.getBoundingClientRect();
+        x = e.clientX - r.left; y = e.clientY - r.top;
+      }
+      dot.style.left = Math.max(0, Math.min(300, x)) + 'px';
+      dot.style.top = Math.max(0, Math.min(180, y)) + 'px';
+    }
+    if (moved % 10 === 1) status();
+  }
+  function noMenu(e) { if (open) e.preventDefault(); }
+
+  function lock() {
+    var el = document.body, req = el.requestPointerLock || el.webkitRequestPointerLock;
+    if (!req || locked()) return;
+    try { var r = req.call(el); if (r && r.then) r.then(null, function () {}); } catch (e) {}
+  }
+  function unlock() {
+    if (!locked()) return;
+    try { (document.exitPointerLock || document.webkitExitPointerLock).call(document); } catch (e) {}
+  }
+
+  function start() {
+    build();
+    open = true; startedAt = Date.now();
+    hits = {}; extra = {}; mouseHits = {}; wheel = { up: 0, down: 0, left: 0, right: 0 };
+    moved = 0; lockedMoves = 0; keyLog = [];
+    for (var c in els) paint(c);
+    $('kt-last').textContent = 'Bir tuşa bas…';
+    $('kbtest').className = 'card';
+    document.body.className += ' probing';
+    status();
+    if (host) host.log('kbtest: opened');
+  }
+
+  function close() {
+    if (!open) return;
+    open = false;
+    clearTimeout(exitTimer); exitTimer = null;
+    unlock();
+    $('kbtest').className = 'card hidden';
+    document.body.className = document.body.className.replace(/ ?probing/g, '');
+    var keys = Object.keys(hits).filter(function (c) { return c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0; });
+    var missing = [];
+    for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0 && !hits[c]) missing.push(c);
+    var data = { seconds: Math.round((Date.now() - startedAt) / 1000), keys: keys, notOnDrawing: Object.keys(extra),
+                 notPressed: missing, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
+    if (host) {
+      host.send({ probe: { test: 'kbtest', t: Date.now(), data: data } },
+        'kbtest: ' + keys.length + ' keys, mouse ' + JSON.stringify(mouseHits) + ', wheel ' + JSON.stringify(wheel) +
+        ', moves ' + moved + ', off-drawing ' + Object.keys(extra).join(' '));
+      if (host.onExit) host.onExit();
+    }
+  }
+
+  function onPadClick(e) {
+    if (!open) return;
+    if (e.target && (e.target.id === 'kt-pad' || e.target.id === 'kt-dot')) lock();
+  }
+
+  document.addEventListener('keyup', onKeyUp, true);
+  document.addEventListener('mousedown', onDown, true);
+  document.addEventListener('mouseup', onUp, true);
+  document.addEventListener('mousemove', onMove, true);
+  document.addEventListener('wheel', onWheel, { capture: true, passive: false });
+  document.addEventListener('contextmenu', noMenu, true);
+  document.addEventListener('click', onPadClick, true);
+
+  window.IzatonKbTest = {
+    init: function (h) { host = h; },
+    start: start,
+    stop: close,
+    isOpen: function () { return open; },
+    onKey: onKey
+  };
+})();

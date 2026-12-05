@@ -64,3 +64,23 @@ body.probing { cursor: default; }
   color: #e7ecf2; font-size: 22px; transition: opacity 0.5s ease;
 }
 .kbm-bar.hidden { opacity: 0; }
+
+#kbtest { top: 40px; left: 40px; right: 40px; max-width: none; padding: 20px 26px; font-size: 22px; }
+.kt-help { color: #93a1b0; font-size: 20px; margin-bottom: 12px; }
+.kt-keys { display: flex; gap: 24px; align-items: flex-start; }
+.kt-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.kt-key, .kt-gap { height: 50px; flex: none; }
+.kt-key {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  border-radius: 8px; background: rgba(255, 255, 255, 0.09); border: 2px solid rgba(255, 255, 255, 0.16);
+  color: #c9d3dd; font-size: 19px; transition: background 0.08s, transform 0.08s;
+}
+.kt-help .kt-key { height: auto; padding: 0 8px; display: inline-block; }
+.kt-key.kt-hit { background: #1f7a45; border-color: #5fd38a; color: #fff; }
+.kt-key.kt-down { background: #f5d250; border-color: #fff3b0; color: #222; transform: scale(1.08); }
+.kt-bottom { display: flex; gap: 28px; margin-top: 10px; align-items: flex-start; }
+.kt-mouse { display: grid; grid-template-columns: repeat(3, 110px); gap: 8px; }
+.kt-mouse .kt-key { width: 110px; }
+.kt-pad { position: relative; width: 320px; height: 200px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px dashed rgba(255, 255, 255, 0.25); }
+.kt-dot { position: absolute; left: 150px; top: 90px; width: 20px; height: 20px; border-radius: 50%; background: #6aa8ff; }
+.kt-info { flex: 1; font-family: monospace; font-size: 20px; line-height: 1.5; word-break: break-all; }
