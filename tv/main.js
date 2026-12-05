@@ -697,6 +697,14 @@ window.onerror = function (msg, src, line, col) {
     }
   });
 
+  /* ---------- keyboard and mouse mode (kbm.js) ---------- */
+  var kbm = window.IzatonKbm || null;
+  if (kbm) kbm.init({
+    send: function (msg) { return send(msg); },
+    log: log,
+    onExit: function () { showHud(4000); }
+  });
+
   /* ---------- remote control ---------- */
   ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
@@ -705,6 +713,7 @@ window.onerror = function (msg, src, line, col) {
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
     if (pairing) { pairingInput(c); e.preventDefault(); return; }
+    if (kbm && kbm.isOn()) { kbm.onKey(e); return; }
     if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
     if (c === 406 && capTest) { capTest.toggle(); return; }
@@ -728,6 +737,7 @@ window.onerror = function (msg, src, line, col) {
   function hudAction(act) {
     if (act === 'settings') openSettings();
     else if (act === 'test') { if (capTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; capTest.toggle(); } }
+    else if (act === 'kbm') { if (kbm) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; kbm.start(); } }
     else if (act === 'usb') usbProbe();
     else if (act === 'update') updateNow();
     else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
@@ -739,7 +749,7 @@ window.onerror = function (msg, src, line, col) {
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { releaseAll(); log('app hidden'); }
+    if (document.hidden) { releaseAll(); if (kbm) kbm.stop(); log('app hidden'); }
     else { log('app visible'); showPicture(hdmi); }
   });
 
@@ -752,7 +762,7 @@ window.onerror = function (msg, src, line, col) {
   showPicture(0);
   log(describeTv());
   connect();
-  setInterval(poll, POLL_MS);
+  setInterval(function () { poll(); if (kbm) kbm.flush(); }, POLL_MS);
   // Up and running: boot.js keeps this copy (a PC copy that never gets here is dropped).
   if (Boot) Boot.ok();
 })();

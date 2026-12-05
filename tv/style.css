@@ -58,3 +58,9 @@ body.probing { cursor: default; }
 #pair { top: auto; bottom: 48px; left: 48px; min-width: 700px; }
 #pair .hint { margin-left: 202px; }
 .code { font-size: 44px; font-weight: bold; letter-spacing: 0.12em; font-family: monospace; }
+.kbm-bar {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
+  padding: 10px 22px; border-radius: 12px; background: rgba(14, 17, 22, 0.78);
+  color: #e7ecf2; font-size: 22px; transition: opacity 0.5s ease;
+}
+.kbm-bar.hidden { opacity: 0; }

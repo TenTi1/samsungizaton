@@ -59,6 +59,11 @@ Each message below is JSON, sent as a binary frame `counter (8 bytes) | cipherte
 | TV → PC | `{"i": 0, "b": [..], "a": [..]}` | Controller `i` (0–3): button values `b` (0–1) and axes `a` (−1–1) in standard-mapping order. The first message also carries `id` and `m` (mapping). |
 | TV → PC | `{"i": 0, "gone": 1}` | Controller disconnected; release its inputs. |
 | PC → TV | `{"r": [0, large, small]}` | Rumble for controller 0, motor strengths 0–255. |
+| TV → PC | `{"kb": ["KeyA", 1]}` | Keyboard mode: a key by its `KeyboardEvent.code`, 1 down / 0 up. |
+| TV → PC | `{"mm": [dx, dy]}` | Keyboard mode: relative mouse movement (Pointer Lock `movementX/Y`, summed every 4 ms). |
+| TV → PC | `{"mb": [n, 1]}` | Keyboard mode: mouse button `n` (0 left, 1 middle, 2 right, 3 back, 4 forward), 1 down / 0 up. |
+| TV → PC | `{"mw": [dy, dx]}` | Keyboard mode: wheel steps (positive dy = down). |
+| TV → PC | `{"kr": 1}` | Keyboard mode ended: let go of every key and button. |
 | PC → TV | `{"k": [0, "Xbox 360"]}` | Which virtual controller the PC made for controller 0. |
 | TV → PC | `{"log": "..."}` | Diagnostic line, written to the PC log. |
 | TV → PC | `{"probe": {"test": "keydown", "t": 0, "data": {..}}}` | One result of the capability test (Blue), written as a JSON line to `probe.log`. |
