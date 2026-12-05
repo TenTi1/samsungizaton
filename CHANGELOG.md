@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## [Unreleased]
 
+### Changed
+- **Pairing is off for now** (while the app is being developed). A new TV connects without a code and the link is not encrypted; a TV that is already paired keeps signing in, encrypted. Updates from the PC work either way. Turn pairing back on with `--require-pairing` or `"require_pairing": true` in `settings.json` (next to the log). TV app 0.6.0-izaton.8.
+
 ### Added
 - **The PC updates the TV app.** A Samsung TV won't let a sideloaded app reinstall itself, so `Izaton.wgt` is now a shell (`tv/boot.js`) around the app. Right after sign-in the PC says which TV app version it has; a TV that runs another one asks for it, gets the files over the paired, encrypted link, checks their SHA-256 fingerprint, keeps them and restarts with them. Right after starting, or with no controller in use, this happens by itself; otherwise the TV shows that an update is ready. **Güncelle** on screen checks right away. A copy from the PC that fails to start is thrown away and the installed files run again. So updating `Izaton.exe` updates the TV too; reinstall `Izaton.wgt` only when its privileges or icon change. `--tv-app FOLDER` sends a TV app from a folder (for development).
 

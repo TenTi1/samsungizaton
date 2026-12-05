@@ -456,6 +456,64 @@ def test_tv_app():
         finally:
             proc.kill()
             proc.wait()
+
+    # pairing off (the default for now): a new TV connects without a code, unencrypted, and still gets
+    # updates; a TV that is already paired keeps signing in, encrypted
+    bridge.require_pairing = False
+    paired_store = store + ".paired"
+    os.replace(store, paired_store)
+    pins = len(shown)
+    for fresh, expect, what in ((True, "Connected to", "pairing off: a new TV connects without a code"),
+                                (False, "paired, encrypted", "pairing off: a paired TV still signs in, encrypted")):
+        time.sleep(0.8)
+        if not fresh:
+            os.replace(paired_store, store)
+        elif os.path.exists(store):
+            os.remove(store)
+        states.clear()
+        proc, lines = start_tv("pc:" + "0" * 64 if fresh else None)
+        try:
+            seen = []
+            end = time.time() + 6
+            while time.time() < end and not any(expect in str(m.get("pc", "")) for m in seen):
+                try:
+                    seen.append(lines.get(timeout=0.2))
+                except queue.Empty:
+                    pass
+            pcs = [str(m.get("pc", "")) for m in seen if "pc" in m]
+            ok = any(expect in p for p in pcs) and len(shown) == pins and not any("Pairing with" in p for p in pcs)
+            if fresh:
+                ok = ok and not any("encrypted" in p for p in pcs)
+            check(ok, what + " %r" % pcs[-1:])
+            if fresh:
+                end = time.time() + 6
+                while time.time() < end and not any("installed" in m for m in seen):
+                    try:
+                        seen.append(lines.get(timeout=0.2))
+                    except queue.Empty:
+                        pass
+                check(any("installed" in m for m in seen), "pairing off: updates from the PC still work")
+            else:
+                proc.stdin.write("press\n")
+                proc.stdin.flush()
+                time.sleep(0.3)
+                check(any("A" in a[0] for a in states), "  and its input arrives")
+        finally:
+            proc.kill()
+            proc.wait()
+    time.sleep(0.8)
+    os.remove(store)
+    states.clear()
+    proc, lines = start_tv()
+    try:
+        connected = wait_for(lines, "pc", "Connected to")
+        proc.stdin.write("press\n")
+        proc.stdin.flush()
+        time.sleep(0.3)
+        check(connected and any("A" in a[0] for a in states), "pairing off: input from a new TV arrives")
+    finally:
+        proc.kill()
+        proc.wait()
     bridge.stop()
     thread.join(3)
 

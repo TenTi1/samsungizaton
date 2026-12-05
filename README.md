@@ -106,7 +106,7 @@ If it isn't paired yet: on the TV, open *Settings → Connection → Bluetooth D
 
 Or plug it into the TV's USB port with a data cable. That's much faster than the TV's Bluetooth (see [Performance](#performance)).
 
-### 4. Pair the TV with the PC (once)
+### 4. Pair the TV with the PC (once; off for now, see [Security](#security))
 
 The first time the TV app finds your PC, the PC shows a **6-digit pairing code** (a message box on Windows, the log and a desktop notification on Linux). You see it on the TV through the HDMI picture. Type it with the remote's number keys. From then on the TV signs in to that PC by itself, and everything between them is encrypted. See [Security](#security).
 
@@ -164,6 +164,8 @@ You can repeat the picture test with [`tools/lagtest.html`](tools/lagtest.html);
 - **Private networks.** The link is paired and encrypted (see [Security](#security)), but still keep the firewall rule to *Private* networks.
 
 ## Security
+
+> **For now pairing is off** while the app is being developed: TVs connect without a code and the link is not encrypted (a TV that's already paired stays encrypted). Turn it on with `--require-pairing` or `"require_pairing": true` in `settings.json`. The rest of this section describes it when it's on.
 
 The TV and the PC are **paired** once with a 6-digit code the PC shows, and every connection after that is **signed in and encrypted**:
 
