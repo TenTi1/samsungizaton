@@ -32,6 +32,19 @@ jobs:
         shell: pwsh
         run: ./tools/build.ps1
 
+      - name: Izaton.exe starts and unpacks to %LOCALAPPDATA%\Izaton\runtime
+        shell: pwsh
+        run: |
+          $rt = Join-Path $env:LOCALAPPDATA 'Izaton'
+          if (Test-Path $rt) { Remove-Item -Recurse -Force $rt }
+          $p = Start-Process dist\Izaton.exe -ArgumentList '--help' -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'Izaton.exe --help did not exit (a bootloader error box?)' }
+          if ($p.ExitCode -ne 0) { throw "Izaton.exe --help exited with $($p.ExitCode)" }
+          if (-not (Test-Path (Join-Path $rt 'runtime'))) { throw 'no runtime folder under %LOCALAPPDATA%\Izaton' }
+          $ver = (Get-Item dist\Izaton.exe).VersionInfo
+          Write-Host "ProductName=$($ver.ProductName) FileVersion=$($ver.FileVersion) Company=$($ver.CompanyName)"
+          if ($ver.ProductName -ne 'Izaton') { throw 'version information missing' }
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:

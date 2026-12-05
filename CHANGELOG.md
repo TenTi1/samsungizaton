@@ -5,6 +5,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## [Unreleased]
 
 ### Changed
+- **Start with Windows uses a Startup folder shortcut**, not the `Run` registry key: Kaspersky deleted the unsigned Izaton.exe as soon as it wrote itself there. An older build's `Run` entry is moved to the shortcut by itself. Izaton.exe now unpacks its Python files to `%LOCALAPPDATA%\Izaton\runtime` instead of a random `%TEMP%\_MEI…` folder (Kaspersky rolled those back). The release build also compiles PyInstaller's bootloader from source, adds version information to the exe and skips UPX, so scanners are less likely to flag it. What to do if an antivirus deletes it anyway, and how to report a false positive: [docs/antivirus.md](docs/antivirus.md). `tests/autostart_win.py` (new Windows job in the tests).
 - **Pairing is off for now** (while the app is being developed). A new TV connects without a code and the link is not encrypted; a TV that is already paired keeps signing in, encrypted. Updates from the PC work either way. Turn pairing back on with `--require-pairing` or `"require_pairing": true` in `settings.json` (next to the log). TV app 0.6.0-izaton.8.
 
 ### Added
