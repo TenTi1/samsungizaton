@@ -236,36 +236,35 @@ def load_backend():
 
 # ---------------------------------------------------------------- autostart (Windows)
 
-RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-
-
-def autostart_command():
-    if getattr(sys, "frozen", False):
-        return f'"{sys.executable}"'
-    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    return f'"{pyw if os.path.exists(pyw) else sys.executable}" "{os.path.abspath(__file__)}"'
-
+# A shortcut in the Startup folder (pc/autostart_win.py), not the Run registry key: antivirus
+# software (Kaspersky) deleted the unsigned exe as soon as it wrote itself to the Run key.
 
 def autostart_enabled():
+    if not IS_WINDOWS:
+        return False
     try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            return bool(winreg.QueryValueEx(k, APP)[0])
-    except OSError:
+        import autostart_win
+        return autostart_win.enabled(APP)
+    except Exception:  # noqa: BLE001
         return False
 
 
 def set_autostart(on):
-    import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
-        if on:
-            winreg.SetValueEx(k, APP, 0, winreg.REG_SZ, autostart_command())
-        else:
-            try:
-                winreg.DeleteValue(k, APP)
-            except OSError:
-                pass
-    log.info("start with Windows: %s", "on" if on else "off")
+    import autostart_win
+    autostart_win.set_enabled(on, APP)
+    log.info("start with Windows: %s (Startup folder shortcut)", "on" if on else "off")
+
+
+def migrate_autostart():
+    """Move an older build's Run key entry to a Startup shortcut."""
+    if not IS_WINDOWS:
+        return
+    try:
+        import autostart_win
+        if autostart_win.migrate(APP):
+            log.info("start with Windows: moved from the Run registry key to a Startup folder shortcut")
+    except Exception as e:  # noqa: BLE001
+        log.warning("start with Windows: could not move the Run key entry: %s", e)
 
 
 # ---------------------------------------------------------------- controllers
@@ -1417,6 +1416,7 @@ def run_tray(bridge):
             changed()
 
     def setup(icon):
+        migrate_autostart()
         first_run()
         threading.Thread(target=auto_check, daemon=True).start()
 

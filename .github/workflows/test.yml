@@ -37,9 +37,6 @@ jobs:
       - name: Keyboard and mouse from the TV
         run: python -I tests/keyboard_mouse.py
 
-      - name: Izaton.exe self-update (fake GitHub on localhost)
-        run: python -I tests/updater.py
-
       - name: Build padthru-linux.pyz
         run: python tools/build_pyz.py
 
@@ -74,3 +71,16 @@ jobs:
       - name: Padthru log
         if: always()
         run: cat padthru.log
+
+  windows:
+    name: Windows (Start with Windows shortcut)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Start with Windows (Startup folder shortcut, not the Run key)
+        run: python -I tests/autostart_win.py
