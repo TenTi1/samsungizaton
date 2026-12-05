@@ -43,7 +43,8 @@ jobs:
 
       - name: Start Padthru
         run: |
-          python dist/padthru-linux.pyz --debug > padthru.log 2>&1 &
+          # the e2e tests below act as an old, unpaired TV app; tests/securelink.py covers pairing
+          python dist/padthru-linux.pyz --debug --allow-unpaired > padthru.log 2>&1 &
           sleep 3
 
       - name: End-to-end test (simulated TV, input device)
@@ -51,6 +52,12 @@ jobs:
 
       - name: End-to-end test (simulated TV, SDL2)
         run: sudo "$(which python)" tests/linux_sdl.py dist/padthru-linux.pyz
+
+      - name: Pairing and encryption (Python, the TV's JavaScript in Node.js, the bridge)
+        run: python tests/securelink.py
+        env:
+          PADTHRU_PYZ: dist/padthru-linux.pyz
+          XDG_STATE_HOME: ${{ runner.temp }}/state
 
       - name: Padthru log
         if: always()

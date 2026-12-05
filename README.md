@@ -104,10 +104,14 @@ If it isn't paired yet: on the TV, open *Settings → Connection → Bluetooth D
 
 Or plug it into the TV's USB port with a data cable. That's much faster than the TV's Bluetooth (see [Performance](#performance)).
 
+### 4. Pair the TV with the PC (once)
+
+The first time the TV app finds your PC, the PC shows a **6-digit pairing code** (a message box on Windows, the log and a desktop notification on Linux). You see it on the TV through the HDMI picture. Type it with the remote's number keys. From then on the TV signs in to that PC by itself, and everything between them is encrypted. See [Security](#security).
+
 ## Usage
 
 1. Turn on the controller and open **Padthru** from the TV's apps.
-2. Padthru finds your PC, shows its HDMI input and connects the controller. The info panel hides itself after a few seconds.
+2. Padthru finds your PC, signs in, shows its HDMI input and connects the controller. The info panel hides itself after a few seconds.
 3. Play.
 
 If the picture shows the wrong input, press **1–4** on the remote once; Padthru remembers it.
@@ -153,7 +157,19 @@ You can repeat the picture test with [`tools/lagtest.html`](tools/lagtest.html);
 - **The app has to stay open.** Pressing Home or switching apps stops controller input until you return to Padthru.
 - **Windows and Linux** on the PC side, no macOS (it has no supported way to create a virtual controller). On Windows it relies on ViGEmBus, which is no longer developed upstream but still installs and works on Windows 10 and 11. **Linux support is new in 0.2.0.** It's tested automatically with a simulated TV ([details](docs/linux.md)); reports from real setups are very welcome.
 - **Same network.** Automatic discovery searches the TV's own subnet (e.g. `192.168.1.x`). If your PC is elsewhere, enter its address under **Green → Settings**.
-- **Trusted networks only.** The PC app accepts controller input from your local network on TCP port **47811** without a password, so keep the firewall rule to *Private* networks.
+- **Private networks.** The link is paired and encrypted (see [Security](#security)), but still keep the firewall rule to *Private* networks.
+
+## Security
+
+The TV and the PC are **paired** once with a 6-digit code the PC shows, and every connection after that is **signed in and encrypted**:
+
+- **Pairing** uses a PIN-based key exchange (a CPace-style PAKE over X25519): nobody listening on the network learns the code or the key, and a device that pretends to be the TV or the PC gets one guess per try. After 3 wrong codes the PC shows a new one; after 10 wrong codes in an hour it stops pairing for the rest of that hour.
+- **Every connection** proves both sides hold the pairing key and derives fresh keys for that connection. Every message is encrypted and authenticated (HMAC-SHA256 in counter mode, encrypt-then-MAC, separate keys per direction, replayed messages dropped). It adds a few microseconds per message on the PC.
+- Input from an unpaired device, or an old TV app that can't pair, is ignored. `--allow-unpaired` turns that off for testing; don't use it otherwise.
+- The PC keeps pairing keys in `paired.json` next to the log; the TV keeps its key in the app's storage. **Tray → Forget paired TVs** (Linux: `padthru --forget-tvs`) removes them all.
+- The automatic search (`GET /padthru`) stays plain HTTP: it only says "a Padthru PC is here" and carries no input.
+
+Details: [docs/how-it-works.md](docs/how-it-works.md#pairing-and-encryption). The code is in `pc/securelink.py` and `tv/securelink.js`, tested against each other in `tests/securelink.py`.
 
 ## Troubleshooting
 
@@ -167,6 +183,9 @@ The short version is below. [docs/troubleshooting.md](docs/troubleshooting.md) h
 | **Controller does nothing in games** | Check that the info panel (**Red**) shows your controller and *Connected*. Some games need the controller connected before they start. |
 | **"Padthru needs the ViGEmBus driver"** | Install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) and start Padthru again. |
 | **"Port 47811 is already in use"** | Padthru is already running; look for its tray icon. |
+| **No pairing code on the PC** | Windows: look for the *Padthru pairing* box or the tray notification; the tray menu also shows the code. Linux: `journalctl --user -u padthru -f`. |
+| **"Pairing is paused"** | Too many wrong codes in the last hour. Wait, or restart Padthru on the PC. |
+| **The TV asks for a code again** | The PC forgot the TV (Forget paired TVs, new install) or the TV app's storage was cleared. Type the new code. |
 
 ## Building from source
 

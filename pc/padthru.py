@@ -11,16 +11,21 @@ DualShock 4, anything else a virtual Xbox 360 controller (changeable).
     --pad auto|xbox|playstation      which controller the PC sees (default: auto, saved from the tray)
     --step-aside on|off              while a controller is plugged into this PC itself, unplug the
                                      virtual ones and ignore the TV (default: on, saved from the tray)
+    --forget-tvs                     forget every paired TV (each has to pair again with a new code)
+    --allow-unpaired                 also accept TV/box apps that can't pair (old versions): unencrypted,
+                                     anyone on the network can send input. For testing only.
     --console                        Windows: no tray, log to the console
     --debug                          also log every button and stick change
 """
 import argparse
 import asyncio
+import hmac
 import json
 import logging
 import logging.handlers
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -50,6 +55,10 @@ else:
 LOG_PATH = os.path.join(DATA_DIR, "padthru.log")
 FIRST_RUN_FLAG = os.path.join(DATA_DIR, "first-run-done")
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
+PAIRED_PATH = os.path.join(DATA_DIR, "paired.json")   # pairing keys of the TVs paired with this PC
+PAIRING_VALID = 300.0      # seconds a pairing code stays valid
+PIN_TRIES = 3              # wrong codes before the PC shows a new one
+PAIR_FAILS_PER_HOUR = 10   # after this many wrong codes in an hour, pairing stops until the hour is over
 
 # Which virtual controller the PC sees. "auto": a DualShock 4 for PlayStation
 # controllers, an Xbox 360 controller for everything else.
@@ -61,6 +70,8 @@ PAD_MODES = {
 KIND_NAMES = {"xbox": "Xbox 360", "playstation": "PlayStation 4"}
 # apps that send controllers: the Samsung TV app and the Android TV box app
 CONTROLLER_APPS = {"padthru-tv": "TV", "padthru-android": "Android TV box"}
+
+import securelink  # noqa: E402  (after the sys.path setup above)
 
 log = logging.getLogger("padthru")
 
@@ -146,6 +157,30 @@ def save_settings(**changes):
         os.replace(tmp, SETTINGS_PATH)
     except OSError as e:
         log.error("cannot save settings to %s: %s", SETTINGS_PATH, e)
+
+
+def load_paired():
+    try:
+        with open(PAIRED_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, dict)
+            and securelink.unhex(k, securelink.ID_LEN) and securelink.unhex(v.get("key"), securelink.KEY_LEN)} \
+        if isinstance(data, dict) else {}
+
+
+def save_paired(paired):
+    """Writes paired.json readable by this user only: it holds the TVs' pairing keys."""
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = PAIRED_PATH + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(paired, f, indent=2)
+        os.replace(tmp, PAIRED_PATH)
+    except OSError as e:
+        log.error("cannot save paired TVs to %s: %s", PAIRED_PATH, e)
 
 
 def is_playstation(tv_id):
@@ -285,13 +320,8 @@ class Pad:
 
     def _send(self, obj):
         """Send to the TV/box app that owns this controller (any thread)."""
-        ws, loop = self.ws, self.bridge.loop
-        if ws is None or loop is None:
-            return
-        try:
-            asyncio.run_coroutine_threadsafe(ws.send(json.dumps(obj)), loop)
-        except Exception:  # noqa: BLE001
-            pass
+        if self.ws is not None:
+            self.bridge.send_threadsafe(self.ws, obj)
 
     def tell_tv(self):
         """Let the TV show which controller the PC sees (and restore a game's light bar color)."""
@@ -376,9 +406,49 @@ class Pad:
 
 # ---------------------------------------------------------------- network bridge
 
+class Link:
+    """One TV connection: where it is in the pairing / sign-in handshake, and its encryption."""
+
+    def __init__(self, peer):
+        self.peer = peer
+        self.app = None        # the hello's "app", once it said hello
+        self.tv_id = None      # the TV's id (bytes) for TV apps that can pair
+        self.sid = None        # TV nonce + PC nonce: ties every key to this connection
+        self.pake = None       # (confirm_tv, pairing_key) while a pairing attempt waits for the TV's confirmation
+        self.channel = None    # securelink.Channel once signed in; None for an unpaired (allowed) legacy app
+        self.ready = False     # controller input accepted
+        self.hello = {}
+
+
+class Pairing:
+    """The code the PC shows while a TV pairs."""
+
+    def __init__(self):
+        self.pin = securelink.random_pin()
+        self.started = time.monotonic()
+        self.tries = 0
+
+    def expired(self):
+        return time.monotonic() - self.started > PAIRING_VALID or self.tries >= PIN_TRIES
+
+
 class Bridge:
-    def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True, guide=None):
+    def __init__(self, backend, port, debug, pad_mode="auto", step_aside=True, guide=None, allow_unpaired=False):
         self.guide = guide or {}   # Guide/PS button actions (see Pad._guide_actions)
+        # Pairing: a TV that isn't paired yet gets a code shown on this PC (on_pin), which
+        # the user types on the TV. allow_unpaired also accepts old apps that can't pair.
+        self.allow_unpaired = allow_unpaired
+        self.paired = load_paired()
+        settings = load_settings()
+        pc_id = securelink.unhex(settings.get("pc_id"), securelink.ID_LEN)
+        if pc_id is None:
+            pc_id = os.urandom(securelink.ID_LEN)
+            save_settings(pc_id=pc_id.hex())
+        self.pc_id = pc_id
+        self.pairing = None
+        self.pair_fails = []   # times of wrong codes, for PAIR_FAILS_PER_HOUR
+        self.on_pin = self.show_pin_in_log
+        self.links = {}  # websocket -> Link
         self.backend = backend
         self.port = port
         self.debug = debug
@@ -397,8 +467,173 @@ class Bridge:
         self.desk_pads = []
         self.desk_error_at = 0.0
 
+    # ------------------------------------------------ pairing and encryption
+
+    @staticmethod
+    def show_pin_in_log(pin):
+        if pin:
+            log.info("PAIRING CODE for the TV: %s %s (valid %d minutes)", pin[:3], pin[3:], PAIRING_VALID // 60)
+            if not IS_WINDOWS and shutil.which("notify-send"):
+                try:
+                    subprocess.Popen(["notify-send", "-a", APP, "Padthru pairing code", f"Type {pin[:3]} {pin[3:]} on your TV"])
+                except OSError:
+                    pass
+
+    def pairing_pin(self):
+        """The code to show while a TV is pairing, else None (for the tray)."""
+        p = self.pairing
+        return p.pin if p is not None and not p.expired() else None
+
+    def pairing_locked(self):
+        now = time.monotonic()
+        self.pair_fails = [t for t in self.pair_fails if now - t < 3600]
+        return len(self.pair_fails) >= PAIR_FAILS_PER_HOUR
+
+    def start_pairing(self):
+        """Show a pairing code (a new one if the last ran out). False while pairing is locked."""
+        if self.pairing_locked():
+            return False
+        if self.pairing is None or self.pairing.expired():
+            self.pairing = Pairing()
+            self.on_pin(self.pairing.pin)
+            self.on_change()
+        return True
+
+    def end_pairing(self):
+        if self.pairing is not None:
+            self.pairing = None
+            self.on_pin(None)
+            self.on_change()
+
+    def forget_tvs(self):
+        """Forget every paired TV and drop their connections (any thread)."""
+        self.paired = {}
+        save_paired({})
+        log.info("forgot all paired TVs")
+        if self.loop is not None:
+            def drop():
+                for ws, link in list(self.links.items()):
+                    if link.tv_id is not None:
+                        asyncio.ensure_future(ws.close())
+            self.loop.call_soon_threadsafe(drop)
+
+    def encode(self, ws, obj):
+        link = self.links.get(ws)
+        text = json.dumps(obj)
+        return link.channel.seal(text) if link is not None and link.channel is not None else text
+
+    async def send(self, ws, obj):
+        """Send a message to a TV (event loop thread), encrypted once it's signed in."""
+        await ws.send(self.encode(ws, obj))
+
+    def send_threadsafe(self, ws, obj):
+        loop = self.loop
+        if loop is None:
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self.send(ws, obj), loop)
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def handshake(self, ws, link, msg):
+        """Handles a plain-text message before the TV is signed in."""
+        if "hello" in msg:
+            hello = msg.get("hello") if isinstance(msg.get("hello"), dict) else {}
+            reply = {"padthru": 1, "v": VERSION, "name": socket.gethostname()}
+            app = hello.get("app")
+            if app not in CONTROLLER_APPS or link.app is not None:
+                await ws.send(json.dumps(reply))
+                return
+            link.app = app
+            tv_id = securelink.unhex(hello.get("tv"), securelink.ID_LEN)
+            n_tv = securelink.unhex(hello.get("n"), securelink.NONCE_LEN)
+            what = f"{CONTROLLER_APPS[app]} at {link.peer} ({app} {hello.get('v')})"
+            if tv_id is None or n_tv is None:
+                if self.allow_unpaired:
+                    reply["sec"] = "off"
+                    await ws.send(json.dumps(reply))
+                    log.warning("%s can't pair: accepting it UNENCRYPTED (--allow-unpaired)", what)
+                    self.signed_in(ws, link, hello)
+                else:
+                    reply["sec"] = "required"
+                    await ws.send(json.dumps(reply))
+                    log.warning("%s is an old version that can't pair; ignoring it. Update the app.", what)
+                return
+            n_pc = os.urandom(securelink.NONCE_LEN)
+            link.tv_id, link.sid, link.hello = tv_id, n_tv + n_pc, hello
+            reply.update(id=self.pc_id.hex(), n=n_pc.hex())
+            if tv_id.hex() in self.paired:
+                reply["sec"] = "auth"
+            else:
+                reply["sec"] = "pair" if self.start_pairing() else "locked"
+                log.info("%s wants to pair%s", what, "" if reply["sec"] == "pair" else
+                         ": refused, too many wrong codes in the last hour")
+            await ws.send(json.dumps(reply))
+            return
+        if link.sid is None:
+            return
+        if "pair" in msg:  # the TV lost its key: pair again (the old key stays until the new one works)
+            ok = self.start_pairing()
+            await ws.send(json.dumps({"sec": "pair" if ok else "locked"}))
+        elif "pake" in msg:
+            their = securelink.unhex(msg["pake"], 32)
+            if their is None or not self.start_pairing():
+                await ws.send(json.dumps({"sec": "locked"}))
+                return
+            pairing = self.pairing
+            pairing.tries += 1
+            self.pair_fails.append(time.monotonic())  # taken back when the code turns out right
+            try:
+                x = securelink.PinExchange(pairing.pin, link.sid, link.tv_id, self.pc_id)
+                confirm_tv, confirm_pc, key = x.finish(their, i_am_tv=False)
+            except ValueError:
+                return
+            link.pake = (confirm_tv, key, self.pair_fails[-1])
+            await ws.send(json.dumps({"pake": x.public.hex(), "ok": confirm_pc.hex()}))
+            if pairing.expired():  # last try used up: the next attempt gets a new code
+                self.pairing = None
+        elif "ok" in msg and link.pake is not None:
+            confirm_tv, key, attempt = link.pake
+            link.pake = None
+            if not hmac.compare_digest(securelink.unhex(msg["ok"], 32) or b"", confirm_tv):
+                return
+            if attempt in self.pair_fails:
+                self.pair_fails.remove(attempt)
+            self.paired[link.tv_id.hex()] = {"key": key.hex(), "address": link.peer,
+                                             "paired": time.strftime("%Y-%m-%d %H:%M:%S")}
+            save_paired(self.paired)
+            log.info("paired with the TV at %s", link.peer)
+            self.end_pairing()
+        elif "auth" in msg:
+            entry = self.paired.get(link.tv_id.hex())
+            if entry is None:
+                return
+            base = securelink.session_base(bytes.fromhex(entry["key"]), link.sid)
+            if not hmac.compare_digest(securelink.unhex(msg["auth"], 32) or b"",
+                                                  securelink.proof(base, "tv")):
+                log.warning("TV at %s failed to sign in (wrong pairing key)", link.peer)
+                await ws.send(json.dumps({"sec": "pair" if self.start_pairing() else "locked"}))
+                return
+            await ws.send(json.dumps({"auth": securelink.proof(base, "pc").hex()}))
+            link.channel = securelink.Channel(base, i_am_tv=False)
+            if entry.get("address") != link.peer:
+                entry["address"] = link.peer
+                save_paired(self.paired)
+            self.signed_in(ws, link, link.hello)
+
+    def signed_in(self, ws, link, hello):
+        link.ready = True
+        self.tvs[ws] = link.peer
+        app = hello.get("app")
+        log.info("%s connected from %s (%s %s%s, %s)", CONTROLLER_APPS[app], link.peer, app, hello.get("v"),
+                 f", {hello['ua']}" if hello.get("ua") and app != "padthru-tv" else "",
+                 "paired, encrypted" if link.channel else "NOT encrypted")
+        self.on_change()
+
     # status for the tray
     def status_text(self):
+        if self.pairing_pin():
+            return f"Pairing: type {self.pairing.pin[:3]} {self.pairing.pin[3:]} on the TV"
         if self.desk_pads:
             return (f"Paused: {', '.join(self.desk_pads)} {'are' if len(self.desk_pads) > 1 else 'is'} "
                     "plugged into this PC")
@@ -493,30 +728,30 @@ class Bridge:
     async def handler(self, ws):
         import websockets
         peer = ws.remote_address[0] if getattr(ws, "remote_address", None) else "?"
-        verified = False
+        link = self.links[ws] = Link(peer)
         try:
             async for raw in ws:
+                if isinstance(raw, (bytes, bytearray)):
+                    if link.channel is None:
+                        continue
+                    raw = link.channel.open(raw)
+                    if raw is None:
+                        continue  # forged, damaged or replayed
+                elif link.channel is not None:
+                    continue      # signed in: only encrypted messages count
                 try:
                     msg = json.loads(raw)
                 except ValueError:
                     continue
                 if not isinstance(msg, dict):
                     continue
-                if "hello" in msg:
-                    await ws.send(json.dumps({"padthru": 1, "v": VERSION, "name": socket.gethostname()}))
-                    hello = msg.get("hello") or {}
-                    if isinstance(hello, dict) and hello.get("app") in CONTROLLER_APPS and not verified:
-                        verified = True
-                        self.tvs[ws] = peer
-                        log.info("%s connected from %s (%s %s%s)", CONTROLLER_APPS[hello["app"]], peer,
-                                 hello["app"], hello.get("v"), f", {hello['ua']}" if hello.get("ua") and
-                                 hello["app"] != "padthru-tv" else "")
-                        self.on_change()
+                if not link.ready:
+                    await self.handshake(ws, link, msg)
                     continue
-                if not verified:
+                if "hello" in msg:
                     continue
                 if "ping" in msg:
-                    await ws.send(json.dumps({"pong": msg["ping"]}))
+                    await self.send(ws, {"pong": msg["ping"]})
                     continue
                 if "log" in msg:
                     log.info("tv: %s", str(msg["log"])[:500])
@@ -557,6 +792,7 @@ class Bridge:
         except websockets.ConnectionClosed:
             pass
         finally:
+            self.links.pop(ws, None)
             if self.tvs.pop(ws, None) is not None:
                 log.info("TV disconnected (%s)", peer)
             for p in self.pads.values():
@@ -619,6 +855,32 @@ class Bridge:
 
 # ---------------------------------------------------------------- tray (Windows)
 
+PIN_WINDOW_TITLE = "Padthru pairing"
+
+
+def show_pin_windows(icon, pin):
+    """Shows the pairing code in a message box (it's on the TV screen through HDMI), or closes it."""
+    Bridge.show_pin_in_log(pin)
+    import ctypes
+    user32 = ctypes.windll.user32
+    hwnd = user32.FindWindowW(None, PIN_WINDOW_TITLE)
+    if hwnd:
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: the code changed or the TV is paired
+    if not pin:
+        return
+    try:
+        icon.notify(f"Type {pin[:3]} {pin[3:]} on your TV", "Padthru pairing code")
+    except Exception:  # noqa: BLE001
+        pass
+
+    def box():
+        time.sleep(0.3)  # let the old box close first
+        user32.MessageBoxW(None, f"A TV wants to pair with this PC.\n\nType this code on the TV:\n\n"
+                                 f"        {pin[:3]} {pin[3:]}\n\nIt's valid for {int(PAIRING_VALID // 60)} minutes. "
+                                 "If you didn't start this, ignore it.", PIN_WINDOW_TITLE, 0x40 | 0x40000 | 0x10000)
+    threading.Thread(target=box, daemon=True).start()
+
+
 def run_tray(bridge):
     import pystray
     from PIL import Image
@@ -647,6 +909,11 @@ def run_tray(bridge):
             bridge.set_pad_mode(mode)
         return pystray.MenuItem(PAD_MODES[mode], choose, checked=lambda item: bridge.pad_mode == mode, radio=True)
 
+    def forget_tvs(icon, item):
+        if message_box("Forget every TV paired with this PC?\n\nEach TV then has to pair again with a new code.",
+                       yes_no=True):
+            bridge.forget_tvs()
+
     def toggle_step_aside(icon, item):
         on = not bridge.step_aside
         save_settings(step_aside=on)
@@ -656,6 +923,8 @@ def run_tray(bridge):
         pystray.MenuItem(lambda item: bridge.status_text(), None, enabled=False),
         pystray.MenuItem(lambda item: "This PC: " + (", ".join(local_addresses()[:2]) or "unknown"), None, enabled=False),
         pystray.Menu.SEPARATOR,
+        pystray.MenuItem(lambda item: f"Paired TVs: {len(bridge.paired)}", None, enabled=False),
+        pystray.MenuItem("Forget paired TVs", forget_tvs, enabled=lambda item: bool(bridge.paired)),
         pystray.MenuItem("PC sees the controller as", pystray.Menu(*(mode_item(m) for m in PAD_MODES))),
         pystray.MenuItem("Step aside when a controller is plugged into this PC", toggle_step_aside,
                          checked=lambda item: bridge.step_aside),
@@ -675,6 +944,7 @@ def run_tray(bridge):
             pass
 
     bridge.on_change = changed
+    bridge.on_pin = lambda pin: show_pin_windows(icon, pin)
 
     def first_run(icon):
         icon.visible = True
@@ -706,12 +976,21 @@ def main():
     ap.add_argument("--step-aside", choices=["on", "off"],
                     help="while a controller is plugged into this PC itself, unplug the virtual controllers "
                          "and ignore the TV, so games see only that one (default: on)")
+    ap.add_argument("--forget-tvs", action="store_true",
+                    help="forget every paired TV and quit (each TV then pairs again with a new code)")
+    ap.add_argument("--allow-unpaired", action="store_true",
+                    help="also accept old TV/box apps that can't pair. UNENCRYPTED: anyone on your network "
+                         "could send controller input. For testing only")
     ap.add_argument("--port", type=int, default=PORT, help=f"TCP port (default {PORT}; the TV app expects {PORT})")
     ap.add_argument("--version", action="version", version=f"{APP} {VERSION}")
     args = ap.parse_args()
     console = args.console or not IS_WINDOWS  # no tray on Linux: it runs as a service or in a terminal
 
     setup_logging(console=console)
+    if args.forget_tvs:
+        save_paired({})
+        log.info("forgot all paired TVs (%s)", PAIRED_PATH)
+        return 0
     settings = load_settings()
     pad_mode = args.pad or settings.get("pad")
     if pad_mode not in PAD_MODES:
@@ -731,7 +1010,8 @@ def main():
     guide = {k: settings.get(k) for k in ("guide_tap", "guide_hold", "guide_hold_seconds", "guide_passthrough")}
     if guide.get("guide_tap") or guide.get("guide_hold"):
         log.info("Guide/PS button actions: tap=%s hold=%s", guide.get("guide_tap") or "-", guide.get("guide_hold") or "-")
-    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide)
+    allow_unpaired = args.allow_unpaired or settings.get("allow_unpaired") is True
+    bridge = Bridge(backend, args.port, args.debug, pad_mode, step_aside, guide, allow_unpaired)
     started = {"event": threading.Event(), "error": None}
     thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), name="bridge", daemon=True)
     thread.start()

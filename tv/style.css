@@ -40,3 +40,7 @@ html, body {
 .green { color: #5fd38a !important; }
 .yellow { color: #f5d250 !important; }
 #set-host b { background: rgba(255, 255, 255, 0.14); padding: 0 8px; border-radius: 6px; }
+
+#pair { top: auto; bottom: 48px; left: 48px; min-width: 700px; }
+#pair .hint { margin-left: 202px; }
+.code { font-size: 44px; font-weight: bold; letter-spacing: 0.12em; font-family: monospace; }

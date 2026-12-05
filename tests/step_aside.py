@@ -82,7 +82,7 @@ def test_bridge():
     with socket.socket() as s:  # a free port (a fixed one may be forwarded to WSL, say)
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    bridge = padthru.Bridge(FakeBackend, port, False, "auto", step_aside=True)
+    bridge = padthru.Bridge(FakeBackend, port, False, "auto", step_aside=True, allow_unpaired=True)
     started = {"event": threading.Event(), "error": None}
     thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), daemon=True)
     thread.start()
