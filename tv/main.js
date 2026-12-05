@@ -15,7 +15,7 @@
  *
  * Updates: the installed package is a shell (boot.js). When the paired PC has a different
  * version of these files, it sends them over the encrypted link, boot.js keeps them and
- * runs them from the next start on. "Güncelle" on screen asks for them right away.
+ * runs them from the next start on. "Update" on screen asks for them right away.
  */
 // Any script error is shown on screen (and sent to the PC log once connected), so a
 // problem on a real TV can be read off a photo instead of failing silently.
@@ -29,7 +29,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.10'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.11'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -70,11 +70,21 @@ window.onerror = function (msg, src, line, col) {
   function text(id, value, cls) { var el = $(id); el.textContent = value; if (cls !== undefined) el.className = 'v ' + cls; }
   function showHud(ms) {
     var h = $('hud'); h.className = 'card'; clearTimeout(hudTimer);
-    if (ms) hudTimer = setTimeout(function () { h.className = 'card hidden'; }, ms);
+    if (ms) hudTimer = setTimeout(hideHud, ms);
+  }
+  function hideHud() { clearTimeout(hudTimer); $('hud').className = 'card hidden'; hudGroup('hud-buttons'); }
+  // The panel's tiles: the main row, or the tests row ('Testler').
+  var hudTiles = 'hud-buttons';
+  function hudGroup(id) {
+    hudTiles = id;
+    var main = $('hud-buttons'), tests = $('hud-tests');
+    if (main && main.style) main.style.display = id === 'hud-buttons' ? '' : 'none';
+    if (tests && tests.style) tests.style.display = id === 'hud-tests' ? '' : 'none';
+    if (ui) ui.reset(id);
   }
   function toggleHud() {
     var h = $('hud');
-    if (h.className.indexOf('hidden') >= 0) showHud(0); else { clearTimeout(hudTimer); h.className = 'card hidden'; }
+    if (h.className.indexOf('hidden') >= 0) showHud(0); else hideHud();
   }
   // A line under the title for update news; ms = 0 keeps it.
   function note(msg, ms) {
@@ -214,7 +224,7 @@ window.onerror = function (msg, src, line, col) {
     if (hello.sec === 'off') { done = true; connected(ws, addr, null); return; } // the PC doesn't ask for pairing
     if (!pcId || !nPc || (hello.sec !== 'auth' && hello.sec !== 'pair')) {
       if (hello.sec === 'locked') giveUp('Pairing is paused on ' + pcName + ' after too many wrong codes. Try again later.', 60000);
-      else giveUp('Padthru on ' + pcName + ' is too old for a secure link. Please update the PC app.', 15000);
+      else giveUp('Izaton on ' + pcName + ' is too old for a secure link. Please update the PC app.', 15000);
       return;
     }
     var pcHex = SecureLink.toHex(pcId);
@@ -232,7 +242,7 @@ window.onerror = function (msg, src, line, col) {
         ws.send(JSON.stringify({ pake: SecureLink.toHex(pake.pub) }));
       }, function () {                    // Back: cancelled
         pauseUntil = Date.now() + 30000;
-        giveUp('Pairing cancelled. Trying again in 30 seconds (or press Green for settings).', 30000);
+        giveUp('Pairing cancelled. Trying again in 30 seconds (or open Settings with OK).', 30000);
       });
     };
 
@@ -307,10 +317,15 @@ window.onerror = function (msg, src, line, col) {
   /* ---------- pairing screen ---------- */
   function renderPairing() {
     var d = pairing.digits, out = [];
-    // The digit being picked with ▲ ▼ (remotes without number keys) is shown in [ ].
-    for (var i = 0; i < SecureLink.PIN_DIGITS; i++) out.push(i < d.length ? d.charAt(i) : i === d.length && !pairing.busy ? '[' + pairing.cur + ']' : '_');
+    // One box per digit; the digit being picked with ▲ ▼ (remotes without number keys) is highlighted.
+    for (var i = 0; i < SecureLink.PIN_DIGITS; i++) {
+      if (i === 3) out.push('<span class="sp"></span>');
+      if (i < d.length) out.push('<span class="d">' + d.charAt(i) + '</span>');
+      else if (i === d.length && !pairing.busy) out.push('<span class="d cur">' + pairing.cur + '</span>');
+      else out.push('<span class="d">_</span>');
+    }
     $('pair-pc').textContent = pcName;
-    $('pair-code').textContent = out.slice(0, 3).join(' ') + '   ' + out.slice(3).join(' ');
+    $('pair-code').innerHTML = out.join('');
     $('pair-msg').textContent = pairing.msg;
     $('pair-msg').className = 'hint' + (pairing.bad ? ' bad' : '');
   }
@@ -475,7 +490,7 @@ window.onerror = function (msg, src, line, col) {
   function runningVersion() { return Boot && Boot.mode === 'pc' && Boot.version ? Boot.version : VERSION; }
   function showVersion() {
     var el = $('ver');
-    if (el) el.textContent = 'v' + runningVersion() + (Boot && Boot.mode === 'pc' ? ' · PC\'den güncellendi' : '');
+    if (el) el.textContent = 'v' + runningVersion() + (Boot && Boot.mode === 'pc' ? ' · updated from the PC' : '');
   }
 
   // The PC says which version it has (right after sign-in).
@@ -485,7 +500,7 @@ window.onerror = function (msg, src, line, col) {
     if (!Boot || !Boot.install) return; // an app without boot.js can't take updates
     runningHash(function (h) {
       if (h === a.h) {
-        if (updateAsked) note('Güncel: v' + runningVersion() + ' (PC ile aynı)', 5000);
+        if (updateAsked) note('Up to date: v' + runningVersion() + ' (same as the PC)', 5000);
         updateAsked = false;
         return;
       }
@@ -494,33 +509,33 @@ window.onerror = function (msg, src, line, col) {
       var idle = true;
       for (var k in pads) idle = false;
       if (updateAsked || idle || Date.now() - startedAt < 60000) fetchUpdate();
-      else note('PC\'de yeni sürüm var (v' + a.v + '). Yüklemek için Güncelle\'ye bas.', 0);
+      else note('The PC has a new version (v' + a.v + '). Pick Update to install it.', 0);
     });
   }
   function fetchUpdate() {
     if (updating) return;
     updating = true;
-    note('Güncelleme PC\'den alınıyor…', 0);
-    if (!send({ getapp: 1 })) { updating = false; note('PC\'ye bağlı değil.', 5000); }
+    note('Getting the update from the PC…', 0);
+    if (!send({ getapp: 1 })) { updating = false; note('Not connected to the PC.', 5000); }
   }
   function appArrived(b) {
     if (!updating) return;
     updating = false; updateAsked = false;
     var ok = b && typeof b.html === 'string' && b.styles && b.scripts;
     if (ok) { try { ok = appHash(b.html, b.styles, b.scripts) === b.h; } catch (e) { ok = false; } }
-    if (!ok || !Boot.install(b)) { note('Güncelleme kaydedilemedi.', 8000); log('update from the PC rejected or not saved'); return; }
+    if (!ok || !Boot.install(b)) { note('The update could not be saved.', 8000); log('update from the PC rejected or not saved'); return; }
     log('installed TV app ' + b.v + ' from the PC, restarting');
-    note('v' + b.v + ' yüklendi, yeniden başlatılıyor…', 0);
+    note('v' + b.v + ' installed, restarting…', 0);
     releaseAll();
     setTimeout(function () { Boot.reload(); }, 800);
   }
-  // The on-screen "Güncelle" button.
+  // The on-screen "Update" button.
   function updateNow() {
-    if (!Boot || !Boot.install) { note('Bu kurulum güncelleme alamıyor; Izaton.wgt\'yi yeniden kur.', 8000); return; }
-    if (!link) { note('PC\'ye bağlı değil.', 5000); return; }
-    if (!appOffer) { note('PC\'deki Izaton güncelleme göndermiyor. Önce Izaton.exe\'yi güncelle.', 8000); return; }
+    if (!Boot || !Boot.install) { note('This install can\'t take updates; reinstall Izaton.wgt.', 8000); return; }
+    if (!link) { note('Not connected to the PC.', 5000); return; }
+    if (!appOffer) { note('Izaton on the PC doesn\'t send updates. Update Izaton.exe first.', 8000); return; }
     updateAsked = true;
-    note('Kontrol ediliyor…', 0);
+    note('Checking…', 0);
     appOffered(appOffer);
   }
 
@@ -530,7 +545,7 @@ window.onerror = function (msg, src, line, col) {
   function showPad(idx) {
     var p = pads[idx];
     if (!p) return;
-    text('pad', p.name + (pcKind[idx] ? ' → PC: ' + pcKind[idx] + ' controller' : ''), 'ok');
+    text('pad', p.name + (pcKind[idx] ? ' · PC sees it as ' + pcKind[idx] : ''), 'ok');
     showHud(4000);
   }
 
@@ -749,9 +764,9 @@ window.onerror = function (msg, src, line, col) {
     // arrows pick a button, OK presses it.
     if (ui && (c === 13 || (c >= 37 && c <= 40))) {
       var visible = $('hud').className.indexOf('hidden') < 0;
-      if (!visible) { ui.reset('hud-buttons'); showHud(15000); }
-      else if (c === 13) hudAction(ui.current('hud-buttons'));
-      else { ui.move('hud-buttons', c === 37 || c === 38 ? -1 : 1); showHud(15000); }
+      if (!visible) { hudGroup('hud-buttons'); showHud(15000); }
+      else if (c === 13) hudAction(ui.current(hudTiles));
+      else { ui.move(hudTiles, c === 37 || c === 38 ? -1 : 1); showHud(15000); }
       e.preventDefault();
       return;
     }
@@ -759,21 +774,25 @@ window.onerror = function (msg, src, line, col) {
     else if (c === 403) toggleHud();
     else if (c === 404) openSettings();
     else if (c === 405) usbProbe();
+    else if (c === 10009 && hudTiles === 'hud-tests') { hudGroup('hud-buttons'); showHud(15000); }
     else if (c === 10009) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
   });
 
   function hudAction(act) {
     if (act === 'settings') openSettings();
-    else if (act === 'test') { if (capTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; capTest.toggle(); } }
-    else if (act === 'kbm') { if (kbm) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; kbm.start(); } }
-    else if (act === 'kbtest') { if (kbTest) { clearTimeout(hudTimer); $('hud').className = 'card hidden'; kbTest.start(); } }
-    else if (act === 'usb') usbProbe();
+    else if (act === 'tests') { hudGroup('hud-tests'); showHud(15000); }
+    else if (act === 'back') { hudGroup('hud-buttons'); showHud(15000); }
+    else if (act === 'test') { if (capTest) { hideHud(); capTest.toggle(); } }
+    else if (act === 'kbm') { if (kbm) { hideHud(); kbm.start(); } }
+    else if (act === 'kbtest') { if (kbTest) { hideHud(); kbTest.start(); } }
+    else if (act === 'usb') { hudGroup('hud-buttons'); usbProbe(); }
     else if (act === 'update') updateNow();
-    else if (act === 'hide') { clearTimeout(hudTimer); $('hud').className = 'card hidden'; }
+    else if (act === 'hide') hideHud();
   }
   if (ui) {
-    ui.reset('hud-buttons');
+    hudGroup('hud-buttons');
     ui.onClick('hud-buttons', hudAction);
+    ui.onClick('hud-tests', hudAction);
     ui.onClick('set-buttons', function (act) { settingsKey(act === 'save' ? 13 : act === 'search' ? 405 : 10009); });
   }
 

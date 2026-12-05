@@ -24,7 +24,7 @@
     [['Tab', 'Tab', 1.5], ['KeyQ', 'Q'], ['KeyW', 'W'], ['KeyE', 'E'], ['KeyR', 'R'], ['KeyT', 'T'], ['KeyY', 'Y'], ['KeyU', 'U'], ['KeyI', 'I'], ['KeyO', 'O'], ['KeyP', 'P'], ['BracketLeft', 'Ğ'], ['BracketRight', 'Ü'], ['Enter', 'Enter', 1.5]],
     [['CapsLock', 'Caps', 1.75], ['KeyA', 'A'], ['KeyS', 'S'], ['KeyD', 'D'], ['KeyF', 'F'], ['KeyG', 'G'], ['KeyH', 'H'], ['KeyJ', 'J'], ['KeyK', 'K'], ['KeyL', 'L'], ['Semicolon', 'Ş'], ['Quote', 'İ'], ['Backslash', ','], [null, 1.25]],
     [['ShiftLeft', 'Shift', 1.25], ['IntlBackslash', '<'], ['KeyZ', 'Z'], ['KeyX', 'X'], ['KeyC', 'C'], ['KeyV', 'V'], ['KeyB', 'B'], ['KeyN', 'N'], ['KeyM', 'M'], ['Comma', 'Ö'], ['Period', 'Ç'], ['Slash', '.'], ['ShiftRight', 'Shift', 2.75]],
-    [['ControlLeft', 'Ctrl', 1.5], ['MetaLeft', 'Win', 1.25], ['AltLeft', 'Alt', 1.25], ['Space', '', 6], ['AltRight', 'AltGr', 1.25], ['MetaRight', 'Win', 1.25], ['ContextMenu', 'Menü', 1.25], ['ControlRight', 'Ctrl', 1.5]]
+    [['ControlLeft', 'Ctrl', 1.5], ['MetaLeft', 'Win', 1.25], ['AltLeft', 'Alt', 1.25], ['Space', '', 6], ['AltRight', 'AltGr', 1.25], ['MetaRight', 'Win', 1.25], ['ContextMenu', 'Menu', 1.25], ['ControlRight', 'Ctrl', 1.5]]
   ];
   var NAV = [
     [['PrintScreen', 'PrtSc'], ['ScrollLock', 'ScrLk'], ['Pause', 'Pause']],
@@ -42,7 +42,7 @@
     [['Numpad1', '1'], ['Numpad2', '2'], ['Numpad3', '3'], ['NumpadEnter', 'Ent']],
     [['Numpad0', '0', 2], [null, 2]]
   ];
-  var MOUSE = [[0, 'Sol'], [1, 'Orta'], [2, 'Sağ'], [3, 'Geri'], [4, 'İleri']];
+  var MOUSE = [[0, 'Left'], [1, 'Middle'], [2, 'Right'], [3, 'Back'], [4, 'Forward']];
 
   var host = null;               // { send(probeMsg), log } from main.js
   var open = false, built = false;
@@ -125,15 +125,15 @@
     var drawn = 0, got = 0;
     for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0) { drawn++; if (hits[c]) got++; }
     var other = Object.keys(extra);
-    $('kt-count').textContent = got + ' / ' + drawn + ' tuş';
-    $('kt-extra').textContent = other.length ? 'Çizimde olmayanlar: ' + other.join('  ') : '';
-    $('kt-move').textContent = 'Hareket: ' + moved + (lockedMoves ? ' (kilitli: ' + lockedMoves + ')' : '') + (locked() ? ' · fare kilitli' : '');
+    $('kt-count').textContent = got + ' / ' + drawn + ' keys';
+    $('kt-extra').textContent = other.length ? 'Not on the drawing: ' + other.join('  ') : '';
+    $('kt-move').textContent = 'Movement: ' + moved + (lockedMoves ? ' (locked: ' + lockedMoves + ')' : '') + (locked() ? ' · mouse locked' : '');
   }
 
   function onKey(e) {
     e.preventDefault();
     var code = e.code || '';
-    $('kt-last').textContent = 'Son tuş: code "' + code + '" · key "' + e.key + '" · keyCode ' + e.keyCode + (e.repeat ? ' (tekrar)' : '');
+    $('kt-last').textContent = 'Last key: code "' + code + '" · key "' + e.key + '" · keyCode ' + e.keyCode + (e.repeat ? ' (repeat)' : '');
     if (e.keyCode === 10009 && code !== 'Escape') { close(); return; }   // Back on the remote
     if (code === 'Escape' && !exitTimer) exitTimer = setTimeout(close, EXIT_HOLD_MS);
     if (!code) code = 'keyCode' + e.keyCode;
@@ -214,7 +214,7 @@
     moved = 0; lockedMoves = 0; keyLog = []; fnDown = false; remap = {}; fnHits = 0;
     if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(true, host && host.log);
     for (var c in els) paint(c);
-    $('kt-last').textContent = 'Bir tuşa bas…';
+    $('kt-last').textContent = 'Press a key…';
     $('kbtest').className = 'card';
     document.body.className += ' probing';
     status();

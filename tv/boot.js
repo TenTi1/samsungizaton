@@ -110,14 +110,14 @@
   if (stored) {
     var tries = parseInt(get(TRIES) || '0', 10) || 0;
     if (tries >= MAX_TRIES) {
-      boot.reset('PC\'den gelen sürüm (' + stored.v + ') iki kez açılamadı; kurulu sürüm kullanılıyor.');
+      boot.reset('The version from the PC (' + stored.v + ') failed to start twice; using the installed one.');
       boot.note = get(NOTE);
     } else {
       set(TRIES, tries + 1);
       var started = false;
       try { started = runPcCopy(stored); } catch (e) { started = false; }
       if (!started) {
-        boot.reset('PC\'den gelen sürüm (' + stored.v + ') açılamadı; kurulu sürüm kullanılıyor.');
+        boot.reset('The version from the PC (' + stored.v + ') failed to start; using the installed one.');
         boot.reload();
       }
       return;

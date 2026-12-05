@@ -11,35 +11,42 @@
 <div id="app">
 <!-- izaton:app -->
 <div id="hud" class="card">
-  <div class="title">Izaton <span class="build" id="ver"></span></div>
+  <div class="hd"><div class="logo">Z</div><div><div class="title">Izaton</div><div class="build" id="ver"></div></div></div>
   <div id="err" class="err"></div>
   <div id="note" class="note"></div>
-  <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
-  <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
-  <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
-  <div class="buttons" id="hud-buttons">
-    <button data-act="kbm">Klavye/Mouse</button><button data-act="kbtest">Klavye testi</button><button data-act="settings">Ayarlar</button><button data-act="test">Yetenek testi</button><button data-act="usb">USB testi</button><button data-act="update">Güncelle</button><button data-act="hide">Gizle</button>
+  <div class="rows">
+    <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
+    <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
+    <div class="row"><span class="k">Controller</span><span id="pad" class="v bad">Press a button on your controller</span></div>
   </div>
-  <div class="keys"><b>◀ ▶</b> seç &nbsp; <b>OK</b> bas &nbsp; <b>1–4</b> HDMI &nbsp; <b>Back</b> çıkış &nbsp; (panel kapalıyken OK açar)</div>
+  <div class="tiles" id="hud-buttons">
+    <button class="tile" data-act="kbm"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/></svg><span>Keyboard / Mouse</span></button><button class="tile" data-act="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span></button><button class="tile" data-act="tests"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg><span>Tests</span></button><button class="tile" data-act="update"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg><span>Update</span></button><button class="tile" data-act="hide"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hide</span></button>
+  </div>
+  <div class="tiles" id="hud-tests" style="display:none">
+    <button class="tile" data-act="kbtest"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M7 14h10"/></svg><span>Keyboard test</span></button><button class="tile" data-act="test"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Audio and mic</span></button><button class="tile" data-act="usb"><svg viewBox="0 0 24 24"><path d="M12 2v16M8 6l4-4 4 4M7 11v3l5 3M17 9v4l-5 3"/><circle cx="12" cy="20" r="2"/></svg><span>USB test</span></button><button class="tile" data-act="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>
+  </div>
+  <div class="keys"><b>◀ ▶</b> pick <b>OK</b> open <b>1–4</b> HDMI <b>Back</b> exit <span class="dim">· OK opens this panel</span></div>
 </div>
 
 <div id="settings" class="card hidden">
-  <div class="title">Settings</div>
-  <div class="row"><span class="k">PC address</span><span class="v" id="set-host">–</span></div>
-  <div class="hint">Type the last part with the number keys, or press <b class="yellow">Yellow</b> to search automatically.</div>
-  <div class="row"><span class="k">HDMI input</span><span class="v" id="set-hdmi">–</span></div>
-  <div class="hint">Change with ◀ ▶.</div>
-  <div class="buttons" id="set-buttons">
-    <button data-act="save">Kaydet</button><button data-act="search">Otomatik ara</button><button data-act="cancel">İptal</button>
+  <div class="hd"><div class="logo">Z</div><div><div class="title">Settings</div><div class="build">PC address and HDMI input</div></div></div>
+  <div class="rows">
+    <div class="row"><span class="k">PC address</span><span class="v" id="set-host">–</span></div>
+    <div class="hint">Type the last part with the number keys, or pick <b>Search</b>.</div>
+    <div class="row"><span class="k">HDMI input</span><span class="v" id="set-hdmi">–</span></div>
+    <div class="hint">Change with ◀ ▶.</div>
   </div>
-  <div class="keys"><b>▲ ▼</b> buton seç &nbsp; <b>OK</b> bas &nbsp; <b>Back</b> iptal</div>
+  <div class="buttons" id="set-buttons">
+    <button data-act="save">Save</button><button data-act="search">Search</button><button data-act="cancel">Cancel</button>
+  </div>
+  <div class="keys"><b>▲ ▼</b> pick <b>OK</b> press <b>Back</b> cancel</div>
 </div>
 
-<div id="kbm-bar" class="kbm-bar hidden">Klavye/Mouse açık · fareyi kilitlemek için tıkla · F tuşları: <b>Caps Lock</b> + <b>1…0 * -</b> · çıkmak için kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut</div>
+<div id="kbm-bar" class="kbm-bar hidden"><span class="logo sm">Z</span>Keyboard/Mouse on · click to lock the mouse · F keys: <b>Caps Lock</b> + <b>1…0 * -</b> · to leave, press <b>Back</b> on the remote or hold <b>Esc</b> for 2 s</div>
 
 <div id="kbtest" class="card hidden">
-  <div class="title">Klavye ve mouse testi <span class="build" id="kt-count"></span></div>
-  <div class="kt-help">Basılan tuş <span class="kt-key kt-hit">yeşil</span> kalır, basılı tutarken <span class="kt-key kt-down">sarı</span> yanar. Fare kilidini denemek için kutuya tıkla. F1–F12'yi TV kendine alıyor: <b>Caps Lock</b>'u basılı tutup üst sıradaki <b>1 2 3 … 0 * -</b> tuşlarına bas. Çıkış: kumandada <b>Geri</b> ya da <b>Esc</b>'yi 2 sn basılı tut.</div>
+  <div class="title">Keyboard and mouse test <span class="build" id="kt-count"></span></div>
+  <div class="kt-help">Keys you pressed stay <span class="kt-key kt-hit">green</span>, a held key lights <span class="kt-key kt-down">orange</span>. Click the box to try the mouse lock. The TV keeps F1–F12 for itself: hold <b>Caps Lock</b> and press <b>1 2 3 … 0 * -</b> on the top row. Leave: <b>Back</b> on the remote or hold <b>Esc</b> for 2 s.</div>
   <div id="kt-keys" class="kt-keys"></div>
   <div class="kt-bottom">
     <div id="kt-mouse" class="kt-mouse"></div>
@@ -49,18 +56,18 @@
 </div>
 
 <div id="probe" class="card hidden">
-  <div class="title">Yetenek testi</div>
+  <div class="title">Audio, microphone and mouse test</div>
   <div class="buttons" id="probe-buttons">
-    <button data-act="devices">Ses cihazları</button><button data-act="mic">Mikrofon testi (5 sn)</button><button data-act="tone">Test sesi</button><button data-act="lock">Pointer Lock dene</button><button data-act="close">Kapat</button>
+    <button data-act="devices">Audio devices</button><button data-act="mic">Mic test (5 s)</button><button data-act="tone">Test tone</button><button data-act="lock">Try Pointer Lock</button><button data-act="close">Close</button>
   </div>
   <pre id="probe-out"></pre>
 </div>
 
 <div id="pair" class="card hidden">
-  <div class="title">Pair with <span id="pair-pc">your PC</span></div>
-  <div class="row"><span class="k">Code</span><span class="v code" id="pair-code">_ _ _   _ _ _</span></div>
+  <div class="hd"><div class="logo">Z</div><div><div class="title">Pair with your PC</div><div class="build"><span id="pair-pc">PC</span></div></div></div>
+  <div class="code" id="pair-code"></div>
   <div class="hint" id="pair-msg">The code is on your PC screen.</div>
-  <div class="keys">Kodu rakam tuşlarıyla yaz, ya da <b>▲ ▼</b> rakam seç, <b>OK</b> al &nbsp; <b>◀</b> sil &nbsp; <b>Back</b> iptal</div>
+  <div class="keys">Type it with the number keys, or <b>▲ ▼</b> digit <b>OK</b> next <b>◀</b> delete <b>Back</b> cancel</div>
 </div>
 <!-- /izaton:app -->
 </div>
