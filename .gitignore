@@ -7,3 +7,4 @@ __pycache__/
 *.tpk
 .vscode/
 .idea/
+tools/fake-tv.json

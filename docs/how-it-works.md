@@ -35,20 +35,44 @@ What both do:
 
 ## Protocol
 
-JSON text messages over a WebSocket.
+Discovery: `GET http://<pc>:47811/padthru` returns `{"padthru": 1, "v": "0.3.0", "name": "MY-PC"}`. Plain HTTP; it carries no input.
 
-Discovery: `GET http://<pc>:47811/padthru` returns `{"padthru": 1, "v": "0.3.0", "name": "MY-PC"}`.
+### Handshake (plain JSON text messages)
 
 | Direction | Message | Meaning |
 |---|---|---|
-| TV → PC | `{"hello": {"app": "padthru-tv", "v": "0.1.0"}}` | Handshake. Nothing else is accepted before it. |
-| PC → TV | `{"padthru": 1, "v": "0.1.0", "name": "MY-PC"}` | Handshake reply; `name` is shown on the TV. |
+| TV → PC | `{"hello": {"app": "padthru-tv", "v": .., "tv": <id>, "n": <nonce>, "sec": 1}}` | `tv`: this TV's random 16-byte id, `n`: a fresh 16-byte nonce (hex). |
+| PC → TV | `{"padthru": 1, "v": .., "name": "MY-PC", "id": <pc id>, "n": <nonce>, "sec": ..}` | `sec`: `"auth"` (the PC knows this TV: sign in), `"pair"` (the PC now shows a code), `"locked"` (too many wrong codes, try later), `"required"` (the app can't pair: update it). |
+| TV → PC | `{"pake": <32 bytes>}` | Pairing: the TV's public value, made from the typed code. |
+| PC → TV | `{"pake": <32 bytes>, "ok": <32 bytes>}` | The PC's public value and its key confirmation. The TV checks it; a mismatch means a wrong code. |
+| TV → PC | `{"ok": <32 bytes>}` | The TV's key confirmation. The PC saves the pairing key. |
+| TV → PC | `{"pair": 1}` | The TV has no key for a PC that knows it: show a code again. |
+| TV → PC | `{"auth": <32 bytes>}` | Sign-in proof from the pairing key. |
+| PC → TV | `{"auth": <32 bytes>}` | The PC's proof. From here on, only encrypted binary messages count. |
+
+### After sign-in (encrypted binary messages)
+
+Each message below is JSON, sent as a binary frame `counter (8 bytes) | ciphertext | tag (16 bytes)`.
+
+| Direction | Message | Meaning |
+|---|---|---|
 | TV → PC | `{"i": 0, "b": [..], "a": [..]}` | Controller `i` (0–3): button values `b` (0–1) and axes `a` (−1–1) in standard-mapping order. The first message also carries `id` and `m` (mapping). |
 | TV → PC | `{"i": 0, "gone": 1}` | Controller disconnected; release its inputs. |
 | PC → TV | `{"r": [0, large, small]}` | Rumble for controller 0, motor strengths 0–255. |
+| PC → TV | `{"k": [0, "Xbox 360"]}` | Which virtual controller the PC made for controller 0. |
 | TV → PC | `{"log": "..."}` | Diagnostic line, written to the PC log. |
 | TV → PC | `{"probe": {"test": "keydown", "t": 0, "data": {..}}}` | One result of the capability test (Blue), written as a JSON line to `probe.log`. |
 | TV → PC / PC → TV | `{"ping": t}` / `{"pong": t}` | Round-trip check. |
+
+### Pairing and encryption
+
+All in `pc/securelink.py` and `tv/securelink.js` (the same code twice, tested against each other). `kdf(key, label, ...)` is HMAC-SHA256 over `"padthru1 " + label + 0x00 + ...`; `sid` is the TV nonce followed by the PC nonce.
+
+- **Pairing (CPace-style PAKE).** Base point `G = Elligator2(SHA-256("padthru1 pair" 0x00 sid tv_id pc_id code))` on Curve25519. Each side picks a random scalar and sends `X25519(scalar, G)`; both compute `K = X25519(own scalar, other's value)` (an all-zero result is refused). `master = kdf(K, "pake", sid, tv_id, pc_id, Y_tv, Y_pc)`, confirmations `kdf(master, "confirm tv" / "confirm pc")`, pairing key `kdf(master, "pairing key")`. A passive listener learns nothing; an active attacker can test one code per run, and the PC limits runs (3 per code, 10 wrong per hour).
+- **Sign-in.** `base = kdf(pairing key, "session", sid)`; proofs `kdf(base, "auth tv" / "auth pc")`.
+- **Messages.** Keys `kdf(base, "t2p enc" / "t2p mac" / "p2t enc" / "p2t mac")`. Keystream block `j` = `HMAC(enc key, counter ‖ j)`; tag = first 16 bytes of `HMAC(mac key, counter ‖ ciphertext)`. Counters start at 1 and must go up, so replays are dropped.
+
+Why not TLS (`wss://`)? The TV's browser would need to trust a self-signed certificate made by the PC, which a packaged Tizen app can't be told to do. Why HMAC for encryption and not AES or ChaCha20? Python's standard library has no cipher but runs HMAC-SHA256 in C, so the Linux app stays a single file with no dependencies and a message costs about 20 microseconds; the TV's ES5 JavaScript does the same without BigInt or WebCrypto.
 
 ## Files
 
@@ -57,13 +81,15 @@ Discovery: `GET http://<pc>:47811/padthru` returns `{"padthru": 1, "v": "0.3.0",
 | `tv/config.xml` | Tizen manifest (package `PadthruApp`, privileges) |
 | `tv/main.js` | Everything the TV app does |
 | `tv/probe.js` | Capability test (Blue): keyboard, mouse, Pointer Lock, microphone ([docs](capability-test.md)) |
+| `tv/securelink.js`, `pc/securelink.py` | Pairing and encryption (see above) |
 | `pc/padthru.py` | The PC app: network, controller mapping, tray (Windows) |
 | `pc/vpad_windows.py`, `pc/vpad_linux.py` | Virtual controller backends |
 | `pc/vendor/vgamepad` | Vendored vgamepad 0.2.0 (see below) |
 | `linux/install.sh` | Linux installer, published as `install-linux.sh` |
 | `tools/build.ps1` | Builds all release files |
 | `tools/build_pyz.py` | Builds `padthru-linux.pyz` (any OS) |
-| `tools/fake_tv.py` | Acts like the TV app, for testing without a TV |
+| `tools/fake_tv.py` | Acts like the TV app, for testing without a TV (pairs like the TV) |
+| `tests/securelink.py` | Pairing and encryption tests, including the real TV app in Node.js against the bridge |
 | `tools/make_icon.py` | Draws the icons |
 | `tools/lagtest.html` | Millisecond timer for latency tests |
 

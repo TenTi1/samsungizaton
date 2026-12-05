@@ -13,5 +13,5 @@ w.tizen = { tvinputdevice: { registerKey() {} }, systeminfo: { getPropertyValue(
   tvwindow: { addVideoResolutionChangeListener() {} }, application: { getCurrentApplication: () => ({ exit() {} }) } };
 w.webapis = { network: { getIp: () => '192.168.1.107' }, appcommon: { setScreenSaver() {}, AppCommonScreenSaverState: {} } };
 w.navigator.getGamepads = () => [];
-for (const f of ['ui.js', 'probe.js', 'main.js']) { try { w.eval(fs.readFileSync(dir + '/' + f, 'utf8')); } catch (e) { errs.push(e.message); } }
+for (const f of ['securelink.js', 'ui.js', 'probe.js', 'main.js']) { try { w.eval(fs.readFileSync(dir + '/' + f, 'utf8')); } catch (e) { errs.push(e.message); } }
 setTimeout(() => { console.log('PC line:', w.document.getElementById('pc').textContent, '| errors:', errs, '| err el:', w.document.getElementById('err').textContent); process.exit(0); }, 3000);

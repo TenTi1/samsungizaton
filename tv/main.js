@@ -8,6 +8,10 @@
  *
  * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Blue = capability
  * test (keyboard, mouse, microphone; see probe.js), Back = exit.
+ *
+ * The link to the PC is paired and encrypted (securelink.js): the first time, the PC
+ * shows a 6-digit code that is typed here. After that every connection signs in with
+ * the pairing key and every message is encrypted and authenticated.
  */
 // Any script error is shown on screen (and sent to the PC log once connected), so a
 // problem on a real TV can be read off a photo instead of failing silently.
@@ -21,7 +25,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0-izaton.5'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.5.0-izaton.6'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -43,6 +47,14 @@ window.onerror = function (msg, src, line, col) {
   var hudTimer = null, settingsOpen = false, editOctet = '', draftHdmi = 0;
   var logQueue = [];
   var probeQueue = [];    // capability test results waiting for the PC
+  var channel = null;     // SecureLink.Channel of the verified link
+  var pairing = null;     // the pairing screen's state while it's open
+  var pauseUntil = 0;     // no reconnecting before this (pairing cancelled)
+
+  // This TV's id, made once; the PC keeps one pairing key per TV id.
+  var tvId = SecureLink.fromHex(store.get('tvid', ''), SecureLink.ID_LEN);
+  if (!tvId) { tvId = SecureLink.random(SecureLink.ID_LEN); store.set('tvid', SecureLink.toHex(tvId)); }
+  function pairingKey(pcId) { return SecureLink.fromHex(store.get('key.' + pcId, ''), 32); }
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -56,7 +68,7 @@ window.onerror = function (msg, src, line, col) {
     if (h.className.indexOf('hidden') >= 0) showHud(0); else { clearTimeout(hudTimer); h.className = 'card hidden'; }
   }
   function send(obj) {
-    if (link && link.readyState === 1) { try { link.send(JSON.stringify(obj)); return true; } catch (e) {} }
+    if (link && channel && link.readyState === 1) { try { link.send(channel.seal(JSON.stringify(obj))); return true; } catch (e) {} }
     return false;
   }
   window.padthruLog = function (m) { log(m); };
@@ -129,13 +141,17 @@ window.onerror = function (msg, src, line, col) {
       done(ok ? ws : null, addr);
     };
     timer = setTimeout(function () { finish(false); }, timeout);
-    try { ws = new WebSocket('ws://' + addr + ':' + PORT); } catch (e) { finish(false); return; }
+    try { ws = new WebSocket('ws://' + addr + ':' + PORT); ws.binaryType = 'arraybuffer'; } catch (e) { finish(false); return; }
+    ws.nonce = SecureLink.random(SecureLink.NONCE_LEN);
     ws.onopen = function () {
-      try { ws.send(JSON.stringify({ hello: { app: 'padthru-tv', v: VERSION, ua: navigator.userAgent } })); } catch (e) { finish(false); }
+      try {
+        ws.send(JSON.stringify({ hello: { app: 'padthru-tv', v: VERSION, ua: navigator.userAgent,
+          tv: SecureLink.toHex(tvId), n: SecureLink.toHex(ws.nonce), sec: 1 } }));
+      } catch (e) { finish(false); }
     };
     ws.onmessage = function (ev) {
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.padthru) { pcName = m.name || addr; finish(true); }
+      if (m.padthru) { pcName = m.name || addr; ws.hello = m; finish(true); }
     };
     ws.onerror = function () { finish(false); };
     ws.onclose = function () { finish(false); };
@@ -159,30 +175,152 @@ window.onerror = function (msg, src, line, col) {
     } catch (e) { finish(false); }
   }
 
+  // The PC answered: pair with it if needed, sign in, then use the link.
   function adopt(ws, addr) {
-    link = ws; host = addr; store.set('host', addr);
-    failures = 0; scanning = false; connecting = false;
-    text('pc', 'Connected to ' + pcName, 'ok'); showHud(4000);
+    host = addr; store.set('host', addr);
+    failures = 0; scanning = false;
+    connecting = true; // until signed in, nothing else tries to connect
+    var hello = ws.hello || {};
+    var pcId = SecureLink.fromHex(hello.id, SecureLink.ID_LEN);
+    var nPc = SecureLink.fromHex(hello.n, SecureLink.NONCE_LEN);
+    var done = false;
+    var giveUp = function (msg, retryMs) {
+      if (done) return;
+      done = true; connecting = false; closePairing();
+      try { ws.close(); } catch (e) {}
+      text('pc', msg, 'bad'); showHud(0);
+      setTimeout(connect, retryMs);
+    };
+    if (!pcId || !nPc || (hello.sec !== 'auth' && hello.sec !== 'pair')) {
+      if (hello.sec === 'locked') giveUp('Pairing is paused on ' + pcName + ' after too many wrong codes. Try again later.', 60000);
+      else giveUp('Padthru on ' + pcName + ' is too old for a secure link. Please update the PC app.', 15000);
+      return;
+    }
+    var pcHex = SecureLink.toHex(pcId);
+    var sid = new Uint8Array(32); sid.set(ws.nonce); sid.set(nPc, 16);
+    var base = null, pake = null;
+
+    var signIn = function (key) {
+      base = SecureLink.sessionBase(key, sid);
+      ws.send(JSON.stringify({ auth: SecureLink.toHex(SecureLink.proof(base, 'tv')) }));
+      text('pc', 'Signing in to ' + pcName + '…', 'bad');
+    };
+    var startPairing = function () {
+      openPairing(function (pin) {        // the user typed 6 digits
+        pake = new SecureLink.PinExchange(pin, sid, tvId, pcId);
+        ws.send(JSON.stringify({ pake: SecureLink.toHex(pake.pub) }));
+      }, function () {                    // Back: cancelled
+        pauseUntil = Date.now() + 30000;
+        giveUp('Pairing cancelled. Trying again in 30 seconds (or press Green for settings).', 30000);
+      });
+    };
+
+    ws.onmessage = function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.sec === 'pair') { store.set('key.' + pcHex, ''); startPairing(); return; }
+      if (m.sec === 'locked') { giveUp('Pairing is paused on ' + pcName + ' after too many wrong codes. Try again later.', 60000); return; }
+      if (m.pake && pake) {
+        var r = pake.finish(SecureLink.fromHex(m.pake, 32));
+        pake = null;
+        if (!r || !SecureLink.equal(r.confirmPc, SecureLink.fromHex(m.ok, 32))) {
+          pairingWrong();
+          return;
+        }
+        ws.send(JSON.stringify({ ok: SecureLink.toHex(r.confirmTv) }));
+        store.set('key.' + pcHex, SecureLink.toHex(r.pairingKey));
+        closePairing();
+        log('paired with ' + pcName);
+        signIn(r.pairingKey);
+        return;
+      }
+      if (m.auth && base) {
+        if (!SecureLink.equal(SecureLink.fromHex(m.auth, 32), SecureLink.proof(base, 'pc'))) {
+          giveUp(pcName + ' could not prove it is your paired PC. Retrying…', 10000);
+          return;
+        }
+        done = true;
+        connected(ws, addr, new SecureLink.Channel(base));
+      }
+    };
+    ws.onclose = function () { giveUp('Lost connection to ' + pcName + ', reconnecting…', 1000); };
+
+    var key = pairingKey(pcHex);
+    if (hello.sec === 'auth' && key) signIn(key);
+    else if (hello.sec === 'auth') ws.send(JSON.stringify({ pair: 1 })); // this TV lost its key: pair again
+    else { store.set('key.' + pcHex, ''); startPairing(); }
+  }
+
+  function connected(ws, addr, ch) {
+    link = ws; channel = ch; connecting = false;
+    text('pc', 'Connected to ' + pcName + ' (paired, encrypted)', 'ok'); showHud(4000);
     while (logQueue.length) send({ log: logQueue.shift() });
     while (probeQueue.length) send(probeQueue.shift());
     for (var k in pads) pads[k].sent = 0; // resend full state
     ws.onmessage = function (ev) {
-      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (typeof ev.data === 'string') return; // only encrypted messages count now
+      var t = ch.open(ev.data);
+      if (t === null) return;                   // forged, damaged or replayed
+      var m; try { m = JSON.parse(t); } catch (e) { return; }
       if (m.r) rumble[m.r[0]] = [m.r[1] / 255, m.r[2] / 255];
       if (m.k) { pcKind[m.k[0]] = m.k[1]; showPad(m.k[0]); }
     };
     ws.onerror = function () {};
     ws.onclose = function () {
       if (link !== ws) return;
-      link = null;
+      link = null; channel = null;
       text('pc', 'Lost connection to ' + pcName + ', reconnecting…', 'bad'); showHud(10000);
       setTimeout(connect, 1000);
     };
-    log('connected to ' + addr + ' (TV app ' + VERSION + ')');
+    log('connected to ' + addr + ' (TV app ' + VERSION + ', encrypted)');
+  }
+
+  /* ---------- pairing screen ---------- */
+  function renderPairing() {
+    var d = pairing.digits, out = [];
+    // The digit being picked with ▲ ▼ (remotes without number keys) is shown in [ ].
+    for (var i = 0; i < SecureLink.PIN_DIGITS; i++) out.push(i < d.length ? d.charAt(i) : i === d.length && !pairing.busy ? '[' + pairing.cur + ']' : '_');
+    $('pair-pc').textContent = pcName;
+    $('pair-code').textContent = out.slice(0, 3).join(' ') + '   ' + out.slice(3).join(' ');
+    $('pair-msg').textContent = pairing.msg;
+    $('pair-msg').className = 'hint' + (pairing.bad ? ' bad' : '');
+  }
+  function openPairing(onCode, onCancel) {
+    if (pairing) { pairing.onCode = onCode; pairing.onCancel = onCancel; pairing.digits = ''; pairing.cur = 0; pairing.busy = false; renderPairing(); return; }
+    pairing = { digits: '', cur: 0, msg: 'The code is on your PC screen.', bad: false, busy: false, onCode: onCode, onCancel: onCancel };
+    renderPairing();
+    $('pair').className = 'card';
+    text('pc', 'Pairing with ' + pcName + '…', 'bad');
+  }
+  function closePairing() { pairing = null; $('pair').className = 'card hidden'; }
+  function pairingWrong() {
+    if (!pairing) return;
+    pairing.digits = ''; pairing.cur = 0; pairing.busy = false; pairing.bad = true;
+    pairing.msg = 'Wrong code. Type the code your PC shows now (it changes after 3 wrong tries).';
+    renderPairing();
+  }
+  function pairingInput(c) {
+    var p = pairing;
+    if (c >= 96 && c <= 105) c -= 48;             // keyboard number pad
+    if (c === 10009 || c === 27) { var cancel = p.onCancel; closePairing(); cancel(); return; }
+    if (p.busy) return;
+    if (c >= 48 && c <= 57 && p.digits.length < SecureLink.PIN_DIGITS) { p.digits += String(c - 48); p.cur = 0; }
+    else if ((c === 37 || c === 8) && p.digits.length) { p.cur = +p.digits.slice(-1); p.digits = p.digits.slice(0, -1); }
+    // Remotes without number keys: ▲ ▼ change the digit, OK or ▶ takes it.
+    else if (c === 38) p.cur = (p.cur + 1) % 10;
+    else if (c === 40) p.cur = (p.cur + 9) % 10;
+    else if ((c === 13 || c === 39) && p.digits.length < SecureLink.PIN_DIGITS) { p.digits += String(p.cur); p.cur = 0; }
+    p.bad = false; p.msg = 'The code is on your PC screen.';
+    if (p.digits.length === SecureLink.PIN_DIGITS) {
+      p.busy = true; p.msg = 'Checking…';
+      var pin = p.digits;
+      setTimeout(function () { try { p.onCode(pin); } catch (e) { log('pairing error: ' + e.message); pairingWrong(); } }, 30);
+    }
+    renderPairing();
   }
 
   function connect() {
     if (link || connecting || scanning) return;
+    if (Date.now() < pauseUntil) { setTimeout(connect, pauseUntil - Date.now()); return; }
     if (!host) { scan(); return; }
     connecting = true;
     text('pc', 'Connecting to ' + host + '…', 'bad');
@@ -244,7 +382,7 @@ window.onerror = function (msg, src, line, col) {
             found = true;
             log('found the PC at ' + addr + ' after ' + tried + ' addresses');
             probe(addr, 3000, function (ws) {
-              if (ws) { adopt(ws, addr); return; }
+              if (ws) { scanning = false; adopt(ws, addr); return; }
               // it answered the search but the controller link failed; remember it and keep trying it
               scanning = false; host = addr; store.set('host', addr);
               setTimeout(connect, 1000);
@@ -265,8 +403,8 @@ window.onerror = function (msg, src, line, col) {
   }
 
   function reconnectNow() {
-    failures = 0;
-    if (link) { var old = link; link = null; try { old.close(); } catch (e) {} }
+    failures = 0; pauseUntil = 0;
+    if (link) { var old = link; link = null; channel = null; try { old.close(); } catch (e) {} }
     connect();
   }
 
@@ -450,6 +588,7 @@ window.onerror = function (msg, src, line, col) {
 
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
+    if (pairing) { pairingInput(c); e.preventDefault(); return; }
     if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
     if (c === 406 && capTest) { capTest.toggle(); return; }

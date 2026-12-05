@@ -45,7 +45,7 @@ class FakePad:
 
 
 backend = types.SimpleNamespace(VirtualPad=FakePad, describe=lambda: "fake")
-bridge = padthru.Bridge(backend, PORT, False, step_aside=False)
+bridge = padthru.Bridge(backend, PORT, False, step_aside=False, allow_unpaired=True)  # acts as an old, unpaired TV app
 started = {"event": threading.Event(), "error": None}
 thread = threading.Thread(target=lambda: asyncio.run(bridge.main(started)), daemon=True)
 thread.start()
