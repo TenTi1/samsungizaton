@@ -6,6 +6,9 @@
  * their state to the Padthru PC app over a WebSocket. The PC app turns that into
  * a virtual DualShock 4 or Xbox 360 controller.
  *
+ * Microphone: mic.js sends the headset microphone plugged into the TV to the PC as binary
+ * frames ({"mic": 1|0} from the PC switches it).
+ *
  * Remote: Red = show/hide info, Green = settings, 1-4 = HDMI input, Blue = capability
  * test (keyboard, mouse, microphone; see probe.js), Back = exit.
  *
@@ -29,7 +32,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.11'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.12'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -98,6 +101,13 @@ window.onerror = function (msg, src, line, col) {
   function send(obj) {
     if (link && link.readyState === 1) {
       try { link.send(channel ? channel.seal(JSON.stringify(obj)) : JSON.stringify(obj)); return true; } catch (e) {}
+    }
+    return false;
+  }
+  // Binary frame (microphone sound), sealed like the rest while the link is encrypted.
+  function sendBinary(bytes) {
+    if (link && link.readyState === 1) {
+      try { link.send(channel ? channel.sealBytes(bytes) : bytes); return true; } catch (e) {}
     }
     return false;
   }
@@ -303,11 +313,13 @@ window.onerror = function (msg, src, line, col) {
       if (m.k) { pcKind[m.k[0]] = m.k[1]; showPad(m.k[0]); }
       if (m.app) appOffered(m.app);
       if (m.appb) appArrived(m.appb);
+      if (m.mic !== undefined && mic) mic.set(m.mic);
     };
     ws.onerror = function () {};
     ws.onclose = function () {
       if (link !== ws) return;
       link = null; channel = null;
+      if (mic) mic.disconnected();
       text('pc', 'Lost connection to ' + pcName + ', reconnecting…', 'bad'); showHud(10000);
       setTimeout(connect, 1000);
     };
@@ -731,6 +743,15 @@ window.onerror = function (msg, src, line, col) {
     onExit: function () { showHud(4000); }
   });
 
+  /* ---------- microphone (mic.js) ---------- */
+  var mic = window.IzatonMic || null;
+  if (mic) mic.init({
+    send: function (msg) { return send(msg); },
+    sendBinary: sendBinary,
+    buffered: function () { return link ? link.bufferedAmount || 0 : 0; },
+    log: log
+  });
+
   // Once per start: why the last start failed (errlog.js), and which keys the TV lets the app
   // register. F1-F12 never reach the app on Tizen 10; if the TV offers them by name, take them.
   function reportStartup() {
@@ -783,6 +804,7 @@ window.onerror = function (msg, src, line, col) {
     else if (act === 'tests') { hudGroup('hud-tests'); showHud(15000); }
     else if (act === 'back') { hudGroup('hud-buttons'); showHud(15000); }
     else if (act === 'test') { if (capTest) { hideHud(); capTest.toggle(); } }
+    else if (act === 'mic') { if (mic) { mic.toggle(); showHud(5000); } }
     else if (act === 'kbm') { if (kbm) { hideHud(); kbm.start(); } }
     else if (act === 'kbtest') { if (kbTest) { hideHud(); kbTest.start(); } }
     else if (act === 'usb') { hudGroup('hud-buttons'); usbProbe(); }
@@ -797,8 +819,8 @@ window.onerror = function (msg, src, line, col) {
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { releaseAll(); if (kbm) kbm.stop(); if (kbTest) kbTest.stop(); log('app hidden'); }
-    else { log('app visible'); showPicture(hdmi); }
+    if (document.hidden) { releaseAll(); if (kbm) kbm.stop(); if (kbTest) kbTest.stop(); if (mic) mic.pause(); log('app hidden'); }
+    else { log('app visible'); showPicture(hdmi); if (mic) mic.resume(); }
   });
 
   try { webapis.appcommon.setScreenSaver(webapis.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF); } catch (e) {}

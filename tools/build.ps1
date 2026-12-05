@@ -79,7 +79,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name Izaton --n
   --version-file $versionFile `
   --icon (Join-Path $pc 'assets\padthru.ico') `
   --paths (Join-Path $pc 'vendor') `
-  --hidden-import pystray._win32 --hidden-import autostart_win --exclude-module vpad_linux --exclude-module kbm_linux `
+  --hidden-import pystray._win32 --hidden-import autostart_win --hidden-import mic --hidden-import sounddevice --exclude-module numpy --exclude-module vpad_linux --exclude-module kbm_linux `
   --add-data "$(Join-Path $pc 'assets\padthru.png');assets" `
   --add-data "$(Join-Path $root 'tv');tv" `
   --add-data "$(Join-Path $pc 'vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll');vgamepad\win\vigem\client\x64" `

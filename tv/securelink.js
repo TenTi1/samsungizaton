@@ -281,8 +281,10 @@ var SecureLink = (function () {
     }
   }
   // text -> ArrayBuffer frame
-  Channel.prototype.seal = function (text) {
-    var pt = utf8(text), frame = new Uint8Array(8 + pt.length + 16);
+  Channel.prototype.seal = function (text) { return this.sealBytes(utf8(text)); };
+  // Uint8Array -> ArrayBuffer frame (binary messages, e.g. microphone sound)
+  Channel.prototype.sealBytes = function (pt) {
+    var frame = new Uint8Array(8 + pt.length + 16);
     this.txCtr++;
     var ctr8 = ctrBytes(this.txCtr);
     frame.set(ctr8);

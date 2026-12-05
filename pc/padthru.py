@@ -41,6 +41,7 @@ APP = "Izaton"  # product name: Windows tray, exe, data folder (started from Pad
 VERSION = "0.6.0"
 PORT = 47811
 REPO_URL = "https://github.com/TenTi1/samsungizaton"
+MIC_HELP_URL = "https://vb-audio.com/Cable/"  # the free virtual cable the TV microphone plays into (docs/microphone.md)
 STALE_AFTER = 0.6  # seconds without a packet from the TV -> release all inputs
 DESK_CHECK_EVERY = 2.0  # seconds between looks for a controller plugged into this PC
 
@@ -557,6 +558,14 @@ class Bridge:
         self.kbm = None
         self.kbm_owner = None     # the TV websocket that last sent keyboard/mouse input
         self.kbm_error_at = 0.0
+        # Microphone: the headset plugged into the TV plays into a virtual cable here (mic.py).
+        self.mic_enabled = settings.get("mic") is True
+        self.mic_device = settings.get("mic_device") if isinstance(settings.get("mic_device"), str) else None
+        self.mic_factory = None   # tests set their own; else mic.MicSink
+        self.mic = None
+        self.mic_owner = None     # the TV websocket whose microphone plays
+        self.mic_live = False
+        self.mic_tv = {}          # what that TV last said about its microphone ({"on", "rate", "dev", "err"})
         self.port = port
         self.debug = debug
         self.pad_mode = pad_mode
@@ -746,6 +755,8 @@ class Bridge:
         self.on_change()
         if app == "padthru-tv" and (link.channel is not None or not self.require_pairing):
             asyncio.ensure_future(self.offer_app(ws))
+        if app == "padthru-tv":
+            asyncio.ensure_future(self.send(ws, {"mic": int(self.mic_enabled)}))
 
     async def offer_app(self, ws):
         """Tells a signed-in TV which TV app version this PC has; it asks for it if it runs another."""
@@ -863,11 +874,17 @@ class Bridge:
         try:
             async for raw in ws:
                 if isinstance(raw, (bytes, bytearray)):
-                    if link.channel is None:
+                    if link.channel is not None:
+                        raw = link.channel.open(raw)
+                        if raw is None:
+                            continue  # forged, damaged or replayed
+                    elif not link.ready:
                         continue
-                    raw = link.channel.open(raw)
-                    if raw is None:
-                        continue  # forged, damaged or replayed
+                    if raw[:1] == b"\x01":
+                        self.mic_frame(ws, raw)
+                        continue
+                    if link.channel is None:
+                        continue  # plain JSON comes as text
                 elif link.channel is not None:
                     continue      # signed in: only encrypted messages count
                 try:
@@ -894,6 +911,16 @@ class Bridge:
                     # the TV runs what it gets: only over the encrypted link, unless pairing is off
                     if link.app == "padthru-tv" and (link.channel is not None or not self.require_pairing):
                         await self.send_app(ws, link)
+                    continue
+                if "micst" in msg:
+                    if isinstance(msg["micst"], dict):
+                        self.mic_tv = {k: msg["micst"].get(k) for k in ("on", "rate", "dev", "err")}
+                        if not self.mic_tv.get("on") and self.mic_owner is ws:
+                            self.stop_mic()
+                        self.on_change()
+                    continue
+                if "micset" in msg:
+                    self.set_mic_enabled(bool(msg["micset"]), save=True)
                     continue
                 if any(k in msg for k in ("kb", "mm", "mb", "mw", "kr")):
                     self.keyboard_mouse(ws, msg)
@@ -943,6 +970,9 @@ class Bridge:
                     p.release()
             if self.kbm_owner is ws:
                 self.release_kbm()
+            if self.mic_owner is ws:
+                self.stop_mic()
+                self.mic_tv = {}
             self.on_change()
 
     def keyboard_mouse(self, ws, msg):
@@ -1001,6 +1031,78 @@ class Bridge:
         if self.loop is not None and not on:
             self.loop.call_soon_threadsafe(self.release_kbm)
 
+    # ------------------------------------------------ microphone (mic.py)
+
+    def mic_frame(self, ws, data):
+        if not self.mic_enabled:
+            return
+        if self.mic is None:
+            try:
+                if self.mic_factory is not None:
+                    self.mic = self.mic_factory()
+                else:
+                    import mic
+                    self.mic = mic.MicSink(self.mic_device)
+            except Exception as e:  # noqa: BLE001
+                log.error("microphone unavailable: %s", e)
+                self.mic_enabled = False
+                return
+        self.mic_owner = ws
+        self.mic.feed(data)
+        self.check_mic_live()
+
+    def check_mic_live(self):
+        live = self.mic is not None and self.mic.live()
+        if live != self.mic_live:
+            self.mic_live = live
+            self.on_change()
+
+    def stop_mic(self):
+        self.mic_owner = None
+        if self.mic is not None:
+            self.mic.close()
+
+    def mic_status(self):
+        """(short text, ok) for the control panel."""
+        m, tv = self.mic, self.mic_tv
+        if not self.mic_enabled:
+            return "Off. Turn on to use the headset plugged into the TV", None
+        if not self.tvs:
+            return "On. Waiting for the TV", None
+        if tv.get("err"):
+            return f"TV: {tv['err']}"[:80], False
+        if m is not None and m.error:
+            return ("Install VB-CABLE, then pick \"CABLE Output\" as your mic" if m.no_cable else m.error[:80]), False
+        if m is not None and m.live():
+            return "Live: pick \"CABLE Output\" as your mic" + (f" · {tv['dev']}" if tv.get("dev") else ""), True
+        if tv.get("on"):
+            return "Starting…", None
+        return "On. Waiting for the TV's microphone", None
+
+    def set_mic_enabled(self, on, save=True):
+        """Turn the microphone from the TV on or off (any thread); tells every TV app."""
+        on = bool(on)
+        self.mic_enabled = on
+        if save:
+            save_settings(mic=on)
+        log.info("microphone from the TV: %s", "on" if on else "off")
+
+        def apply():
+            if not on:
+                self.stop_mic()
+            for ws, link in list(self.links.items()):
+                if link.ready and link.app == "padthru-tv":
+                    asyncio.ensure_future(self.send(ws, {"mic": int(on)}))
+            self.on_change()
+        if self.loop is not None:
+            try:
+                if asyncio.get_running_loop() is self.loop:
+                    apply()
+                    return
+            except RuntimeError:
+                pass
+            self.loop.call_soon_threadsafe(apply)
+
     async def watchdog(self):
         while not self.stop_event.is_set():
             try:
@@ -1011,6 +1113,7 @@ class Bridge:
             for p in self.pads.values():
                 if p.active and now - p.last > STALE_AFTER:
                     p.release()
+            self.check_mic_live()
 
     async def discovery(self, path, request_headers):
         """Plain HTTP GET /padthru answers the TV's network search.
@@ -1046,6 +1149,7 @@ class Bridge:
         await server.wait_closed()
         for p in self.pads.values():
             p.close()
+        self.stop_mic()
         log.info("%s stopped", APP)
 
     def stop(self):
@@ -1234,6 +1338,12 @@ def run_tray(bridge):
         save_settings(keyboard_mouse=on)
         bridge.set_kbm_enabled(on)
 
+    def toggle_mic():
+        bridge.set_mic_enabled(not bridge.mic_enabled)
+
+    def mic_help():
+        webbrowser.open(MIC_HELP_URL)
+
     def forget_tvs():
         if message_box("Forget every TV paired with this PC?\n\nWhile pairing is on, each TV then has to pair "
                        "again with a new code.", yes_no=True):
@@ -1350,6 +1460,7 @@ def run_tray(bridge):
     # ---- the control panel (left click)
     def panel_state():
         title, detail, level = status_tr(bridge)
+        mic_text, mic_ok = bridge.mic_status()
         rel = upd["rel"]
         build = updater.BUILD or "dev"
         if upd["busy"]:
@@ -1364,12 +1475,15 @@ def run_tray(bridge):
             "ip": ", ".join(local_addresses()[:1]),
             "modes": [(m, PAD_MODES_SHORT.get(m, m)) for m in PAD_MODES], "pad_mode": bridge.pad_mode,
             "step_aside": bridge.step_aside, "kbm": bridge.kbm_enabled, "autostart": autostart_enabled(),
+            "mic": bridge.mic_enabled, "mic_text": mic_text, "mic_ok": mic_ok,
+            "mic_help": bool(bridge.mic is not None and bridge.mic.no_cable) or not bridge.mic_enabled,
             "pairing_required": bridge.require_pairing, "paired": len(bridge.paired),
             "update_text": update_text, "update_button": button, "update_busy": upd["busy"],
         }
 
     actions = {
         "set_pad_mode": set_pad_mode, "step_aside": toggle_step_aside, "kbm": toggle_kbm,
+        "mic": toggle_mic, "mic_help": mic_help,
         "autostart": toggle_autostart, "forget_tvs": forget_tvs, "update": update_clicked,
         "open_log": open_log, "open_probe": open_probe, "set_token": set_token,
         "help": lambda: webbrowser.open(REPO_URL), "quit": quit_app,
@@ -1391,6 +1505,7 @@ def run_tray(bridge):
                          None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Keyboard and mouse from the TV", lambda icon, item: toggle_kbm(), checked=lambda item: bridge.kbm_enabled),
+        pystray.MenuItem("Microphone from the TV", lambda icon, item: toggle_mic(), checked=lambda item: bridge.mic_enabled),
         pystray.MenuItem(update_menu_label, lambda icon, item: in_thread(update_clicked), enabled=lambda item: not upd["busy"]),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(f"Quit {APP}", lambda icon, item: quit_app()),

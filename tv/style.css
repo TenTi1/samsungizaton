@@ -123,6 +123,25 @@ body.probing { cursor: default; }
 }
 .kbm-bar.hidden { opacity: 0; }
 
+#hud { max-width: 1140px; }
+
+/* microphone badge: top right, over the picture, while the headset mic goes to the PC */
+.mic-badge {
+  position: absolute; top: 24px; right: 32px; display: flex; align-items: center; gap: 12px;
+  padding: 8px 18px 8px 14px; border-radius: 16px; background: rgba(18, 19, 24, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08); color: #eef0f4; font-size: 21px; white-space: nowrap;
+  transition: opacity 0.5s ease;
+}
+.mic-badge.hidden { opacity: 0; }
+.mic-badge svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mic-badge.on svg { color: #3ddc84; }
+.mic-badge.off svg { color: #8d93a1; }
+.mic-badge.err { color: #ffb3a8; }
+.mic-meter { display: none; width: 140px; height: 10px; border-radius: 5px; background: #2c2f3a; overflow: hidden; }
+.mic-badge.on .mic-meter { display: block; }
+.mic-level { display: block; height: 100%; width: 0; border-radius: 5px; background: linear-gradient(90deg, #3ddc84, #ff8a1f); }
+.mic-level.hot { background: linear-gradient(90deg, #3ddc84, #ff8a1f 70%, #e3277f); }
+
 #kbtest { top: 40px; left: 40px; right: 40px; max-width: none; padding: 22px 28px; font-size: 22px; }
 .kt-help { color: #93a1b0; font-size: 20px; margin-bottom: 12px; }
 .kt-keys { display: flex; gap: 24px; align-items: flex-start; }

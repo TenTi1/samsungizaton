@@ -37,6 +37,9 @@ jobs:
       - name: Keyboard and mouse from the TV
         run: python -I tests/keyboard_mouse.py
 
+      - name: Microphone from the TV (fake sound card; the real TV app in Node.js)
+        run: python -I tests/microphone.py
+
       - name: Build padthru-linux.pyz
         run: python tools/build_pyz.py
 
@@ -84,3 +87,8 @@ jobs:
 
       - name: Start with Windows (Startup folder shortcut, not the Run key)
         run: python -I tests/autostart_win.py
+
+      - name: Microphone output (real PortAudio; the runner has no VB-CABLE)
+        run: |
+          python -m pip install --quiet "sounddevice>=0.4.6,<0.6"
+          python -I tests/mic_windows.py
