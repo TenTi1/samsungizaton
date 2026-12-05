@@ -298,7 +298,7 @@ class ControlPanel:
         fn = self.actions.get(name)
         if fn is None:
             return
-        if name in ("quit", "open_log", "open_probe", "help", "set_token", "forget_tvs", "update"):
+        if name in ("quit", "open_log", "open_probe", "help", "mic_help", "set_token", "forget_tvs", "update"):
             self._hide()
         threading.Thread(target=lambda: (fn(*args), self.refresh()), daemon=True).start()
         self.root.after(120, self._draw)
@@ -369,6 +369,15 @@ class ControlPanel:
         y = self.section(y + 4, "KEYBOARD AND MOUSE")
         y = self.switch(y, "kbm", "Keyboard and mouse from the TV", "A keyboard and mouse on the TV control this PC", s.get("kbm"))
 
+        # microphone
+        y = self.section(y + 4, "MICROPHONE")
+        if s.get("mic_help"):
+            c.create_text(P(x0 + inner - 4), P(y - 20), anchor="ne", text="Get VB-CABLE", fill=ORANGE,
+                          font=self.font(10.5, True), tags=("mic-help",))
+            self.button("mic-help", "mic_help")
+        y = self.switch(y, "mic", "Microphone from the TV", s.get("mic_text") or "", s.get("mic"),
+                        desc_fill={True: GREEN, False: RED}.get(s.get("mic_ok")))
+
         # pairing
         y = self.section(y + 4, "PAIRING")
         c.create_image(P(x0), P(y), anchor="nw", image=self.shape(inner, 40, 9, BG, outline="#3a3e4a", dash=True))
@@ -438,7 +447,7 @@ class ControlPanel:
         self.canvas.create_text(self.px(18), self.px(y), anchor="nw", text=title, fill=MUTED, font=self.font(10.5, True))
         return y + 20
 
-    def switch(self, y, key, title, desc, on):
+    def switch(self, y, key, title, desc, on, desc_fill=None):
         c, P = self.canvas, self.px
         h = 44 if desc else 34
         tag = f"sw-{key}"
@@ -446,7 +455,8 @@ class ControlPanel:
         c.create_text(P(18), P(y + (6 if desc else 17)), anchor="nw" if desc else "w", text=title, fill=TEXT,
                       font=self.font(13.5), tags=(tag,))
         if desc:
-            c.create_text(P(18), P(y + 26), anchor="nw", text=desc, fill=MUTED, font=self.font(11), tags=(tag,))
+            c.create_text(P(18), P(y + 26), anchor="nw", text=desc, fill=desc_fill or MUTED, font=self.font(11), tags=(tag,),
+                          width=P(WIDTH - 18 - 40 - 30))
         sx, sy = WIDTH - 18 - 40, y + h / 2 - 11
         c.create_image(P(sx), P(sy), anchor="nw", image=self.shape(40, 22, 11, OFF if not on else None, grad=bool(on)),
                        tags=(tag,))

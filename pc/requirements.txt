@@ -2,3 +2,5 @@
 websockets>=12,<13
 pystray>=0.19
 Pillow>=10
+# Microphone from the TV (pc/mic.py): plays into VB-CABLE through PortAudio. Its wheel bundles the PortAudio DLL.
+sounddevice>=0.4.6,<0.6

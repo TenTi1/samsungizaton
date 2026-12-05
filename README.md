@@ -50,6 +50,7 @@ The picture never leaves the cable. Only the controller travels over the network
 - **Native picture.** The HDMI input is shown as is: 4K, HDR and high refresh rates pass straight through, with the TV's Game Mode still active.
 - **Zero setup on the network.** The TV app finds the PC by itself. You can also set the address by hand.
 - **Works with any game.** A PlayStation controller shows up on the PC as a **DualShock 4**, so games and Steam show PlayStation buttons. Any other controller shows up as an **Xbox 360 controller** (XInput). You can switch in the tray menu. Rumble is passed back to the TV where it supports it (experimental).
+- **Headset microphone.** The microphone of a headset plugged into the TV becomes a microphone on the PC (through the free VB-CABLE), for Discord and games. See [docs/microphone.md](docs/microphone.md).
 - **Up to four controllers** paired to the TV at once (tested with one so far).
 - **Windows and Linux.** On Windows it's a tray app; on Linux (SteamOS, Bazzite, Ubuntu, Fedora, Arch and others) a background service. Both use next to no CPU.
 - **Open source**, MIT licensed.
