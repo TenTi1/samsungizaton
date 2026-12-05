@@ -556,7 +556,7 @@ class Bridge:
             log.info("PAIRING CODE for the TV: %s %s (valid %d minutes)", pin[:3], pin[3:], PAIRING_VALID // 60)
             if not IS_WINDOWS and shutil.which("notify-send"):
                 try:
-                    subprocess.Popen(["notify-send", "-a", APP, "Padthru pairing code", f"Type {pin[:3]} {pin[3:]} on your TV"])
+                    subprocess.Popen(["notify-send", "-a", APP, "Izaton pairing code", f"Type {pin[:3]} {pin[3:]} on your TV"])
                 except OSError:
                     pass
 
@@ -960,30 +960,91 @@ class Bridge:
 
 # ---------------------------------------------------------------- tray (Windows)
 
-PIN_WINDOW_TITLE = "Padthru pairing"
+PIN_WINDOW_TITLE = "Izaton pairing"
+
+
+def _monitors():
+    """Work areas (left, top, right, bottom) of every monitor, primary first. [] if unknown."""
+    import ctypes
+    from ctypes import wintypes
+    found = []
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                    ("dwFlags", wintypes.DWORD)]
+
+    proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT),
+                                   wintypes.LPARAM)
+
+    def each(hmon, hdc, rect, data):
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if ctypes.windll.user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            r = info.rcWork
+            entry = (r.left, r.top, r.right, r.bottom)
+            if info.dwFlags & 1:  # MONITORINFOF_PRIMARY
+                found.insert(0, entry)
+            else:
+                found.append(entry)
+        return True
+
+    try:
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, proc_type(each), 0)
+    except Exception:  # noqa: BLE001
+        return []
+    return found
 
 
 def show_pin_windows(icon, pin):
-    """Shows the pairing code in a message box (it's on the TV screen through HDMI), or closes it."""
+    """Shows the pairing code in a message box on every monitor, on top of other windows (the TV
+    may be any of them, and Windows often keeps a new box behind the window in front), or closes them."""
     Bridge.show_pin_in_log(pin)
     import ctypes
+    from ctypes import wintypes
     user32 = ctypes.windll.user32
-    hwnd = user32.FindWindowW(None, PIN_WINDOW_TITLE)
-    if hwnd:
-        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: the code changed or the TV is paired
+    # close the boxes of an earlier code (the code changed or the TV is paired)
+    for i in range(16):
+        hwnd = user32.FindWindowW(None, PIN_WINDOW_TITLE + ("" if i == 0 else f" ({i + 1})"))
+        if hwnd:
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
     if not pin:
         return
     try:
-        icon.notify(f"Type {pin[:3]} {pin[3:]} on your TV", "Padthru pairing code")
+        icon.notify(f"Type {pin[:3]} {pin[3:]} on your TV", "Izaton pairing code")
     except Exception:  # noqa: BLE001
         pass
+    screens = _monitors() or [None]
+    text = (f"A TV wants to pair with this PC.\n\nType this code on the TV:\n\n        {pin[:3]} {pin[3:]}\n\n"
+            f"It's valid for {int(PAIRING_VALID // 60)} minutes. If you didn't start this, ignore it.")
 
-    def box():
-        time.sleep(0.3)  # let the old box close first
-        user32.MessageBoxW(None, f"A TV wants to pair with this PC.\n\nType this code on the TV:\n\n"
-                                 f"        {pin[:3]} {pin[3:]}\n\nIt's valid for {int(PAIRING_VALID // 60)} minutes. "
-                                 "If you didn't start this, ignore it.", PIN_WINDOW_TITLE, 0x40 | 0x40000 | 0x10000)
-    threading.Thread(target=box, daemon=True).start()
+    def box(i, screen):
+        title = PIN_WINDOW_TITLE + ("" if i == 0 else f" ({i + 1})")
+        time.sleep(0.3)  # let the old boxes close first
+
+        def place():  # move the box to the middle of its monitor and keep it in front
+            for _ in range(50):
+                hwnd = user32.FindWindowW(None, title)
+                if hwnd:
+                    rect = wintypes.RECT()
+                    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                    w, h = rect.right - rect.left, rect.bottom - rect.top
+                    x, y = rect.left, rect.top
+                    if screen is not None:
+                        x = screen[0] + (screen[2] - screen[0] - w) // 2
+                        y = screen[1] + (screen[3] - screen[1] - h) // 2
+                    # HWND_TOPMOST, SWP_NOSIZE | SWP_SHOWWINDOW
+                    user32.SetWindowPos(hwnd, wintypes.HWND(-1), x, y, 0, 0, 0x0001 | 0x0040)
+                    user32.SetForegroundWindow(hwnd)
+                    user32.FlashWindow(hwnd, True)
+                    return
+                time.sleep(0.05)
+
+        threading.Thread(target=place, daemon=True).start()
+        # MB_ICONINFORMATION | MB_SYSTEMMODAL | MB_TOPMOST | MB_SETFOREGROUND
+        user32.MessageBoxW(None, text, title, 0x40 | 0x1000 | 0x40000 | 0x10000)
+
+    for i, screen in enumerate(screens[:16]):
+        threading.Thread(target=box, args=(i, screen), daemon=True).start()
 
 
 def run_tray(bridge):

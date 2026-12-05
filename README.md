@@ -187,7 +187,7 @@ The short version is below. [docs/troubleshooting.md](docs/troubleshooting.md) h
 | **Controller does nothing in games** | Check that the info panel (**Red**) shows your controller and *Connected*. Some games need the controller connected before they start. |
 | **"Padthru needs the ViGEmBus driver"** | Install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) and start Padthru again. |
 | **"Port 47811 is already in use"** | Padthru is already running; look for its tray icon. |
-| **No pairing code on the PC** | Windows: look for the *Padthru pairing* box or the tray notification; the tray menu also shows the code. Linux: `journalctl --user -u padthru -f`. |
+| **No pairing code on the PC** | Windows: a *Izaton pairing* box opens in front on every monitor, plus a tray notification; right-click the tray icon: the top line shows the code, and **Open log** has a "PAIRING CODE" line. Linux: `journalctl --user -u padthru -f`. |
 | **"Pairing is paused"** | Too many wrong codes in the last hour. Wait, or restart Padthru on the PC. |
 | **The TV asks for a code again** | The PC forgot the TV (Forget paired TVs, new install) or the TV app's storage was cleared. Type the new code. |
 
