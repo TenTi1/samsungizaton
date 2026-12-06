@@ -5,6 +5,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## [Unreleased]
 
 ### Added
+- **Keyboard/mouse mode turns on by itself.** A key only a keyboard has (letters, digits, Space, Shift, ...) or moving/clicking the mouse with no panel on screen starts keyboard/mouse mode, and that first key goes to the PC too. So keyboard 1–4 no longer switch HDMI inputs. Arrows, Enter and Esc still drive the panel, since the remote sends the same keys. After leaving with Back, the mouse waits 3 s before it can turn the mode on again.
 - **Keyboard/mouse diagnostics.** Each keyboard/mouse session now leaves one line in the TV's and one in the PC's log: keys, clicks, mouse moves, wheel, whether the pointer locked, and on Windows how many inputs `SendInput` refused (a program running as administrator in front, or the lock screen). Input that arrives while the feature is off or paused for a PC controller says so in the log.
 - **"Get ViGEmBus" link.** Without the ViGEmBus driver Izaton.exe no longer quits: it offers the download page once, keeps keyboard, mouse and microphone working, and the control panel's Controller section shows *ViGEmBus driver is not installed* with a **Get ViGEmBus** link (like *Get VB-CABLE* for the mic). Once the driver is installed, controllers start working within a few seconds, no restart of Izaton needed.
 - New README written for Izaton.
