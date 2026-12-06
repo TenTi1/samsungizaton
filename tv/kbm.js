@@ -47,7 +47,14 @@
   function $(id) { return document.getElementById(id); }
   // keyCode of the Exit key (a held Back / Esc); main.js registers it and finds its code
   function EXIT_CODE() { return window.IzatonExitCode || 10182; }
-  function send(msg) { return host ? host.send(msg) : false; }
+  // per session, for the PC log: what the TV saw and what it could send
+  var stats = null;
+  function newStats() { return { keys: 0, downs: 0, moves: 0, wheel: 0, sent: 0, unsent: 0, locked: 0, lockErr: 0 }; }
+  function send(msg) {
+    var ok = host ? host.send(msg) : false;
+    if (stats) { if (ok) stats.sent++; else stats.unsent++; }
+    return ok;
+  }
   function locked() { return document.pointerLockElement || document.webkitPointerLockElement || null; }
 
   function showBar(ms) {
@@ -97,7 +104,7 @@
     }
     var codes = {}, ok = [], bad = [];
     try { tid.getSupportedKeys().forEach(function (k) { codes[k.name] = k.code; }); } catch (e) {}
-    // Without the tv.audio privilege (an Izaton.wgt older than izaton.14) the app can't change
+    // Without the tv.audio privilege (an Izaton.wgt older than izaton.15) the app can't change
     // the volume itself, so the remote's volume keys are left to the TV.
     var volume = false;
     try { window.tizen.tvaudiocontrol.getVolume(); volume = true; } catch (e) {}
@@ -160,6 +167,7 @@
     }
     if (held[code]) return;                                             // auto-repeat
     held[code] = true;
+    stats.keys++;
     send({ kb: [code, 1] });
   }
 
@@ -184,11 +192,13 @@
     if (!on) return;
     dx += e.movementX || 0;
     dy += e.movementY || 0;
+    stats.moves++;
   }
 
   function onButton(e) {
     if (!on) return;
     e.preventDefault();
+    if (e.type === 'mousedown') stats.downs++;
     if (e.type === 'mousedown' && !locked()) { lock(); return; }   // the first click only locks
     var key = 'mouse' + e.button, down = e.type === 'mousedown';
     if (down === !!held[key]) return;
@@ -200,13 +210,20 @@
     if (!on) return;
     e.preventDefault();
     var y = e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0, x = e.deltaX > 0 ? 1 : e.deltaX < 0 ? -1 : 0;
-    if (y || x) send({ mw: [y, x] });
+    if (y || x) { stats.wheel++; send({ mw: [y, x] }); }
   }
 
   function onContextMenu(e) { if (on) e.preventDefault(); }
 
+  function onLockError() {
+    if (!on) return;
+    stats.lockErr++;
+    if (host && stats.lockErr === 1) host.log('keyboard/mouse: pointer lock refused');
+  }
+
   function onLockChange() {
     if (!on) return;
+    if (locked()) stats.locked++;
     if (locked()) showBar(3000);
     else showBar(0);   // lost the lock (TV menu, focus): say how to get it back
   }
@@ -223,12 +240,13 @@
   var listeners = [
     ['keyup', onKeyUp], ['mousemove', onMove], ['mousedown', onButton], ['mouseup', onButton],
     ['wheel', onWheel], ['contextmenu', onContextMenu],
-    ['pointerlockchange', onLockChange], ['webkitpointerlockchange', onLockChange]
+    ['pointerlockchange', onLockChange], ['webkitpointerlockchange', onLockChange],
+    ['pointerlockerror', onLockError], ['webkitpointerlockerror', onLockError]
   ];
 
   function start() {
     if (on) return;
-    on = true; held = {}; dx = 0; dy = 0; fnDown = false; remap = {};
+    on = true; held = {}; dx = 0; dy = 0; fnDown = false; remap = {}; stats = newStats();
     keyboardLock(true, host && host.log);
     grabShortcuts(true, host && host.log);
     document.body.className = 'kbm';
@@ -253,6 +271,10 @@
     unlock();
     document.body.className = '';
     showBar(1);
+    var st = stats; stats = null;
+    if (host) host.log('keyboard/mouse session on the TV: ' + st.keys + ' keys, ' + st.downs + ' clicks, ' + st.moves +
+      ' mouse moves, ' + st.wheel + ' wheel, pointer locked ' + st.locked + 'x, lock refused ' + st.lockErr + 'x, sent ' +
+      st.sent + ' messages, ' + st.unsent + ' not sent (no PC)');
     if (host) { host.log('keyboard/mouse mode off'); if (host.onExit) host.onExit(); }
   }
 
