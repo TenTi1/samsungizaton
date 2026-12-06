@@ -6,9 +6,15 @@
  *   mouse      a click locks the pointer (Pointer Lock), then movement goes to the PC as
  *              relative motion, summed every 4 ms; buttons and the wheel go too
  *   F1-F12     the TV keeps them; hold Caps Lock and press the number row (1 ... 0 * -)
- *   leaving    hold Esc for 2 s, or press Back on the TV remote. The TV reports Esc as
- *              its Back key (keyCode 10009) but keeps code "Escape", so a short Esc still
- *              reaches the PC.
+ *   leaving    Ctrl + Alt + Backspace on the keyboard, or Back on the TV remote.
+ *   Esc        the TV reports Esc as its Back key (keyCode 10009, code "Escape") and a held
+ *              Esc as Exit, which would close the app. Exit is registered (main.js), so the
+ *              TV leaves it to the app; every Esc press goes to the PC as one tap.
+ *   shortcuts  the TV turns some keyboard keys into remote keys (F6 Source, F7 Channel List,
+ *              F8-F10 volume, F11/F12 channel, Win Menu). While the mode is on those remote
+ *              keys are registered, so the TV doesn't act on them; a key from the keyboard
+ *              (a real KeyboardEvent.code) goes to the PC, the remote's volume keys still
+ *              change the TV's volume.
  *
  * Messages (see Bridge.keyboard_mouse in pc/padthru.py):
  *   {"kb": [code, 1|0]}  {"mm": [dx, dy]}  {"mb": [button, 1|0]}  {"mw": [dy, dx]}  {"kr": 1}
@@ -18,12 +24,18 @@
 (function () {
   'use strict';
 
-  var EXIT_HOLD_MS = 2000;
   var host = null;              // { send, log, onExit } from main.js
   var on = false;
   var dx = 0, dy = 0;           // movement not sent yet
   var held = {};                // codes held down, so leaving releases them
-  var exitTimer = null, barTimer = null;
+  var barTimer = null;
+  var seen = {}, seenCount = 0; // unusual keys already written to the PC log
+
+  // Remote keys the TV makes out of keyboard keys. Registered only while the mode (or the
+  // test screen) is on, so outside it the remote works as usual.
+  var SHORTCUT_KEYS = ['Source', 'ChannelList', 'VolumeMute', 'VolumeDown', 'VolumeUp',
+                       'ChannelDown', 'ChannelUp', 'Menu', 'Info', 'Tools', 'Guide', 'Search'];
+  var grabbed = {};             // keyCode -> name, for the keys registered now
 
   // The TV keeps F1-F12 for itself: they never reach the app. Hold Caps Lock and press
   // 1 2 3 ... 0 * - (the number row) to send F1 ... F12. Caps Lock alone still toggles.
@@ -33,6 +45,8 @@
   var fnDown = false, fnUsed = false, remap = {};
 
   function $(id) { return document.getElementById(id); }
+  // keyCode of the Exit key (a held Back / Esc); main.js registers it and finds its code
+  function EXIT_CODE() { return window.IzatonExitCode || 10182; }
   // per session, for the PC log: what the TV saw and what it could send
   var stats = null;
   function newStats() { return { keys: 0, downs: 0, moves: 0, wheel: 0, sent: 0, unsent: 0, locked: 0, lockErr: 0 }; }
@@ -79,13 +93,69 @@
     } catch (e) { if (logTo) logTo('keyboard.lock threw ' + e.name + ': ' + e.message); }
   }
 
+  // Registers (or lets go of) the remote keys that keyboard shortcuts turn into.
+  function grabShortcuts(want, logTo) {
+    var tid = window.tizen && window.tizen.tvinputdevice;
+    if (!tid) return;
+    if (!want) {
+      for (var c in grabbed) { try { tid.unregisterKey(grabbed[c]); } catch (e) {} }
+      grabbed = {};
+      return;
+    }
+    var codes = {}, ok = [], bad = [];
+    try { tid.getSupportedKeys().forEach(function (k) { codes[k.name] = k.code; }); } catch (e) {}
+    // Without the tv.audio privilege (an Izaton.wgt older than izaton.15) the app can't change
+    // the volume itself, so the remote's volume keys are left to the TV.
+    var volume = false;
+    try { window.tizen.tvaudiocontrol.getVolume(); volume = true; } catch (e) {}
+    SHORTCUT_KEYS.forEach(function (n) {
+      if (!(n in codes)) { bad.push(n + '(not offered)'); return; }
+      if (!volume && n.indexOf('Volume') === 0) { bad.push(n + '(no tv.audio)'); return; }
+      try { tid.registerKey(n); grabbed[codes[n]] = n; ok.push(n); } catch (e) { bad.push(n + '(' + e.name + ')'); }
+    });
+    if (logTo) logTo('shortcut keys taken from the TV: ' + (ok.join(' ') || 'none') + (bad.length ? '; not: ' + bad.join(' ') : ''));
+  }
+
+  // The remote's own volume keys, while they are registered: do what the TV would have done.
+  function remoteKey(name) {
+    var a = window.tizen && window.tizen.tvaudiocontrol;
+    if (!a) return;
+    try {
+      if (name === 'VolumeUp') a.setVolumeUp();
+      else if (name === 'VolumeDown') a.setVolumeDown();
+      else if (name === 'VolumeMute') a.setMute(!a.isMute());
+    } catch (e) { if (host) host.log('tvaudiocontrol: ' + e.message); }
+  }
+
+  // Writes keys outside the normal typing keys to the PC log once, to see what the TV sends.
+  function note(e) {
+    var code = e.code || '', id = code + '/' + e.keyCode;
+    if (seen[id] || seenCount >= 40) return;
+    if (code && e.keyCode < 112 && code.indexOf('XF86') !== 0 && code.indexOf('Meta') !== 0) return;
+    seen[id] = true; seenCount++;
+    if (host) host.log('kbm key: code "' + code + '" key "' + e.key + '" keyCode ' + e.keyCode);
+  }
+
+  // Ctrl + Alt + Backspace leaves the mode (keyboard only; Esc belongs to the PC).
+  function isLeaveCombo(e) { return e.code === 'Backspace' && e.ctrlKey && e.altKey; }
+
   /* ---------- keys (main.js passes every keydown here while on) ---------- */
   function onKey(e) {
     e.preventDefault();
     var code = e.code || '';
-    if (e.keyCode === 10009 && code !== 'Escape') { stop(); return; }   // Back on the remote
+    note(e);
+    if (code === 'Escape') {
+      // Back (10009) on a short press; a held Esc may come as Exit or repeats: one tap per press
+      if (e.keyCode !== EXIT_CODE() && !e.repeat) { send({ kb: ['Escape', 1] }); send({ kb: ['Escape', 0] }); }
+      return;
+    }
+    if (e.keyCode === 10009 || e.keyCode === EXIT_CODE()) { stop(); return; }   // Back / Exit on the remote
+    if (isLeaveCombo(e)) { stop(); return; }
+    // a registered remote key from the remote itself (no keyboard code); keyboard keys that share
+    // its keyCode (Alt = Menu = 18) keep their code and go on to the PC
+    var remote = grabbed[e.keyCode];
+    if (remote && (!code || code.indexOf('XF86') === 0)) { remoteKey(remote); return; }
     if (!code || code.indexOf('XF86') === 0) return;                    // other remote-only keys
-    if (code === 'Escape' && !exitTimer) exitTimer = setTimeout(stop, EXIT_HOLD_MS);
     if (code === FN_KEY) { if (!fnDown) { fnDown = true; fnUsed = false; } return; }
     if (fnDown && FN_MAP[code]) {
       fnUsed = true;
@@ -105,7 +175,7 @@
     if (!on) return;
     e.preventDefault();
     var code = e.code || '';
-    if (code === 'Escape') { clearTimeout(exitTimer); exitTimer = null; }
+    if (code === 'Escape') return;                                      // sent as a tap on the way down
     if (code === FN_KEY) {
       fnDown = false;
       if (!fnUsed) { send({ kb: [FN_KEY, 1] }); send({ kb: [FN_KEY, 0] }); }   // a plain Caps Lock press
@@ -178,6 +248,7 @@
     if (on) return;
     on = true; held = {}; dx = 0; dy = 0; fnDown = false; remap = {}; stats = newStats();
     keyboardLock(true, host && host.log);
+    grabShortcuts(true, host && host.log);
     document.body.className = 'kbm';
     listeners.forEach(function (l) { document.addEventListener(l[0], l[1], l[0] === 'wheel' ? { passive: false, capture: true } : true); });
     showBar(0);
@@ -187,7 +258,6 @@
   function stop() {
     if (!on) return;
     on = false;
-    clearTimeout(exitTimer); exitTimer = null;
     for (var code in held) {
       if (code.indexOf('mouse') === 0) send({ mb: [+code.slice(5), 0] });
       else send({ kb: [code, 0] });
@@ -197,6 +267,7 @@
     listeners.forEach(function (l) { document.removeEventListener(l[0], l[1], l[0] === 'wheel' ? { passive: false, capture: true } : true); });
     remap = {}; fnDown = false;
     keyboardLock(false);
+    grabShortcuts(false);
     unlock();
     document.body.className = '';
     showBar(1);
@@ -216,6 +287,8 @@
     flush: flush,
     FN_KEY: FN_KEY,
     FN_MAP: FN_MAP,
-    keyboardLock: keyboardLock
+    keyboardLock: keyboardLock,
+    grabShortcuts: grabShortcuts,
+    isLeaveCombo: isLeaveCombo
   };
 })();

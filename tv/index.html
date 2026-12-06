@@ -50,11 +50,11 @@ html, body { background: transparent; }
 
 <div id="mic-badge" class="mic-badge off hidden"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mic-text">Mic off</span><span class="mic-meter"><span id="mic-level" class="mic-level"></span></span></div>
 
-<div id="kbm-bar" class="kbm-bar hidden"><span class="logo sm">Z</span>Keyboard/Mouse on · click to lock the mouse · F keys: <b>Caps Lock</b> + <b>1…0 * -</b> · to leave, press <b>Back</b> on the remote or hold <b>Esc</b> for 2 s</div>
+<div id="kbm-bar" class="kbm-bar hidden"><span class="logo sm">Z</span>Keyboard/Mouse on · click to lock the mouse · F keys: <b>Caps Lock</b> + <b>1…0 * -</b> · Esc goes to the PC · to leave, press <b>Back</b> on the remote or <b>Ctrl</b>+<b>Alt</b>+<b>Backspace</b></div>
 
 <div id="kbtest" class="card hidden">
   <div class="title">Keyboard and mouse test <span class="build" id="kt-count"></span></div>
-  <div class="kt-help">Keys you pressed stay <span class="kt-key kt-hit">green</span>, a held key lights <span class="kt-key kt-down">orange</span>. Click the box to try the mouse lock. The TV keeps F1–F12 for itself: hold <b>Caps Lock</b> and press <b>1 2 3 … 0 * -</b> on the top row. Leave: <b>Back</b> on the remote or hold <b>Esc</b> for 2 s.</div>
+  <div class="kt-help">Keys you pressed stay <span class="kt-key kt-hit">green</span>, a held key lights <span class="kt-key kt-down">orange</span>. Click the box to try the mouse lock. The TV keeps F1–F12 for itself: hold <b>Caps Lock</b> and press <b>1 2 3 … 0 * -</b> on the top row. Leave: <b>Back</b> on the remote or <b>Ctrl</b>+<b>Alt</b>+<b>Backspace</b>.</div>
   <div id="kt-keys" class="kt-keys"></div>
   <div class="kt-bottom">
     <div id="kt-mouse" class="kt-mouse"></div>
@@ -92,6 +92,6 @@ window.onerror = function (msg, src, line, col) {
 </script>
 <!-- The app's own files: boot.js runs these, or the newer copy the paired PC sent (see boot.js).
      The PC sends what's between the izaton:app markers, the stylesheet and these scripts. -->
-<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js mic.js main.js" data-version="0.6.0-izaton.14"></script>
+<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js mic.js main.js" data-version="0.6.0-izaton.15"></script>
 </body>
 </html>

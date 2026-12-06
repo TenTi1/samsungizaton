@@ -7,15 +7,16 @@
  * key shows its code, key and keyCode, so it's easy to see what the TV lets through.
  * Nothing goes to the PC as input; when the screen closes, the results go to probe.log.
  *
- * Leave with Back on the remote, or by holding Esc for 2 s (the TV reports Esc with the
- * Back keyCode 10009 but keeps code "Escape").
+ * Leave with Back on the remote, or Ctrl + Alt + Backspace on the keyboard. Esc is just a key
+ * here (the TV reports it with the Back keyCode 10009 but keeps code "Escape"; a held Esc comes
+ * as the Exit key, which main.js registers so the TV doesn't close the app). While the screen is
+ * open the remote keys the TV makes out of F6-F12 and Win are registered too (kbm.js), so the
+ * test shows whether those keys can reach the app.
  *
  * Plain ES5, like main.js.
  */
 (function () {
   'use strict';
-
-  var EXIT_HOLD_MS = 2000;
 
   // [code, label, width in key units]; null = a gap of that width
   var MAIN = [
@@ -51,7 +52,7 @@
   var extra = {};                // codes that aren't on the drawing
   var mouseHits = {}, wheel = { up: 0, down: 0, left: 0, right: 0 };
   var moved = 0, lockedMoves = 0, keyLog = [];
-  var exitTimer = null, startedAt = 0;
+  var startedAt = 0;
   var fnDown = false, remap = {}, fnHits = 0;   // Caps Lock + number row = F1-F12 (see kbm.js)
   function fnMap() { return (window.IzatonKbm && window.IzatonKbm.FN_MAP) || {}; }
 
@@ -134,8 +135,8 @@
     e.preventDefault();
     var code = e.code || '';
     $('kt-last').textContent = 'Last key: code "' + code + '" · key "' + e.key + '" · keyCode ' + e.keyCode + (e.repeat ? ' (repeat)' : '');
-    if (e.keyCode === 10009 && code !== 'Escape') { close(); return; }   // Back on the remote
-    if (code === 'Escape' && !exitTimer) exitTimer = setTimeout(close, EXIT_HOLD_MS);
+    if (code !== 'Escape' && (e.keyCode === 10009 || e.keyCode === (window.IzatonExitCode || 10182))) { close(); return; }   // Back / Exit on the remote
+    if (window.IzatonKbm && window.IzatonKbm.isLeaveCombo(e)) { close(); return; }
     if (!code) code = 'keyCode' + e.keyCode;
     if (code === 'CapsLock') fnDown = true;
     else if (fnDown && fnMap()[code]) { remap[code] = fnMap()[code]; code = remap[code]; fnHits++; }
@@ -150,7 +151,6 @@
     if (!open) return;
     e.preventDefault();
     var code = e.code || ('keyCode' + e.keyCode);
-    if (code === 'Escape') { clearTimeout(exitTimer); exitTimer = null; }
     if (code === 'CapsLock') fnDown = false;
     if (remap[code]) { var f = remap[code]; delete remap[code]; code = f; }
     setDown(code, false);
@@ -213,6 +213,7 @@
     hits = {}; extra = {}; mouseHits = {}; wheel = { up: 0, down: 0, left: 0, right: 0 };
     moved = 0; lockedMoves = 0; keyLog = []; fnDown = false; remap = {}; fnHits = 0;
     if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(true, host && host.log);
+    if (window.IzatonKbm && window.IzatonKbm.grabShortcuts) window.IzatonKbm.grabShortcuts(true, host && host.log);
     for (var c in els) paint(c);
     $('kt-last').textContent = 'Press a key…';
     $('kbtest').className = 'card';
@@ -224,8 +225,8 @@
   function close() {
     if (!open) return;
     open = false;
-    clearTimeout(exitTimer); exitTimer = null;
     if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(false);
+    if (window.IzatonKbm && window.IzatonKbm.grabShortcuts) window.IzatonKbm.grabShortcuts(false);
     unlock();
     $('kbtest').className = 'card hidden';
     document.body.className = document.body.className.replace(/ ?probing/g, '');

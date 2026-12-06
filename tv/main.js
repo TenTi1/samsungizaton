@@ -32,7 +32,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.14'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.15'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -800,6 +800,16 @@ window.onerror = function (msg, src, line, col) {
   ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
   });
+  // Exit: the remote's Exit key, and what the TV sends for a held Back or a held Esc on a
+  // keyboard. Left to the TV, it closes the app at once; registered, the app decides: the
+  // remote still leaves the app from the main panel, a held keyboard Esc never does.
+  var EXIT = 10182;
+  try {
+    tizen.tvinputdevice.registerKey('Exit');
+    EXIT = tizen.tvinputdevice.getKey('Exit').code || EXIT;
+  } catch (e) { log('Exit key: ' + e.message); }
+  window.IzatonExitCode = EXIT;
+  function exitApp() { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
 
   // Back (and Esc on a keyboard, which the TV reports as Back) closes a screen on its way down.
   // A held key keeps repeating, and those repeats must not reach the main panel, where Back
@@ -811,6 +821,11 @@ window.onerror = function (msg, src, line, col) {
 
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
+    var keyboardEsc = e.code === 'Escape';
+    if (c === EXIT && !keyboardEsc && !(kbm && kbm.isOn()) && !(kbTest && kbTest.isOpen())) {
+      e.preventDefault(); exitApp(); return;                  // Exit on the remote
+    }
+    if (c === EXIT && keyboardEsc && !(kbm && kbm.isOn())) { e.preventDefault(); return; }   // a held Esc
     if (isBack(e)) {
       if (e.repeat || Date.now() < backHeldUntil) { holdBack(); e.preventDefault(); return; }
       // one of the screens below takes this press; its repeats are swallowed above
@@ -838,7 +853,8 @@ window.onerror = function (msg, src, line, col) {
     else if (c === 404) openSettings();
     else if (c === 405) usbProbe();
     else if (c === 10009 && hudTiles === 'hud-tests') { hudGroup('hud-buttons'); showHud(15000); }
-    else if (c === 10009) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
+    else if (c === 10009 && keyboardEsc) toggleHud();   // Esc on a keyboard never closes the app
+    else if (c === 10009) exitApp();                    // Back on the remote, from the main panel
   });
 
   function hudAction(act) {

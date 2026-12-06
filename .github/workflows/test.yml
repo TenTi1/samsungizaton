@@ -37,6 +37,9 @@ jobs:
       - name: Keyboard and mouse from the TV
         run: python -I tests/keyboard_mouse.py
 
+      - name: Esc and keyboard shortcuts on the TV (tv/kbm.js, tv/main.js in Node.js)
+        run: node tests/tv_keys.js
+
       - name: Microphone from the TV (fake sound card; the real TV app in Node.js)
         run: python -I tests/microphone.py
 
