@@ -56,6 +56,7 @@ html, body { background: transparent; }
   <div class="title">Keyboard and mouse test <span class="build" id="kt-count"></span></div>
   <div class="kt-help">Keys you pressed stay <span class="kt-key kt-hit">green</span>, a held key lights <span class="kt-key kt-down">orange</span>. Click the box to try the mouse lock. The TV keeps F1–F12 for itself: hold <b>Caps Lock</b> and press <b>1 2 3 … 0 * -</b> on the top row. Leave: <b>Back</b> on the remote or <b>Ctrl</b>+<b>Alt</b>+<b>Backspace</b>.</div>
   <div id="kt-keys" class="kt-keys"></div>
+  <div class="kt-type"><span class="kt-type-label">Typing test:</span> <span id="kt-type"></span><span class="kt-caret">▏</span></div>
   <div class="kt-bottom">
     <div id="kt-mouse" class="kt-mouse"></div>
     <div id="kt-pad" class="kt-pad"><div id="kt-dot" class="kt-dot"></div></div>
@@ -92,6 +93,6 @@ window.onerror = function (msg, src, line, col) {
 </script>
 <!-- The app's own files: boot.js runs these, or the newer copy the paired PC sent (see boot.js).
      The PC sends what's between the izaton:app markers, the stylesheet and these scripts. -->
-<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js mic.js main.js" data-version="0.6.0-izaton.18"></script>
+<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js mic.js main.js" data-version="0.6.0-izaton.19"></script>
 </body>
 </html>

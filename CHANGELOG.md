@@ -5,6 +5,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## [Unreleased]
 
 ### Added
+- **Typing line in the keyboard test**: what you type shows under the keyboard as the TV gives it (repeats included, Backspace deletes), so typing can be checked by eye; the last 200 characters go to probe.log too.
 - **Mouse speed** in the control panel (0.25× to 1.5×, saved as `mouse_speed`; default 0.5×, since 1× felt far too fast). Fractions carry over, so slow movements still move.
 - **Held keys repeat on Windows** like a real keyboard (after 0.5 s, 30 per second): SendInput doesn't repeat by itself, so a held Backspace or arrow acted only once.
 - **Key timing in the keyboard test** and in each keyboard/mouse session: how long keys waited before the TV app got them, and presses without a release (or the other way round), to find where keys stick or get lost.
