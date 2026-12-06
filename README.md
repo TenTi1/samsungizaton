@@ -135,8 +135,8 @@ On remotes without number or color keys, press the **123** button to bring up th
 
 ### Controller notes
 
-- **PlayStation or Xbox.** By default a PlayStation controller becomes a virtual **DualShock 4** on the PC and anything else an **Xbox 360 controller**. To force one, right-click the tray icon → *PC sees the controller as*, or start it with `--pad xbox` / `--pad playstation`.
-- **A controller plugged into the PC takes over.** While a controller is connected to the PC itself (USB or Bluetooth), Padthru unplugs its virtual controller and ignores the TV, so games see only that one instead of two. Unplug it and the TV's controller works again from its next button press. To turn this off: tray menu → *Step aside when a controller is plugged into this PC*, or `--step-aside off`.
+- **PlayStation or Xbox.** By default a PlayStation controller becomes a virtual **DualShock 4** on the PC and anything else an **Xbox 360 controller**. To force one, click the tray icon → control panel → *The PC sees the controller as*, or start it with `--pad xbox` / `--pad playstation`.
+- **A controller plugged into the PC takes over.** While a controller is connected to the PC itself (USB or Bluetooth), Padthru unplugs its virtual controller and ignores the TV, so games see only that one instead of two. Unplug it and the TV's controller works again from its next button press. To turn this off: tray icon → control panel → *Step aside for a controller on this PC*, or `--step-aside off`.
 - **The PS / Home button belongs to the TV.** It opens the TV menu and can't be taken over by apps. For the PS button on the PC (or the Xbox Guide button: Steam overlay, Game Bar), press **Share + Options together**.
 - **No motion sensors, touchpad or light bar.** The TV only gives apps the buttons, sticks, triggers and rumble. Checked on a Q70A: its controller interface reports 17 buttons and 4 axes and nothing else, it has no WebHID, and its WebUSB can't be granted a device. The touchpad *click* is forwarded on TVs that report it. If you need gyro aiming, connect the controller to the PC itself.
 
@@ -190,7 +190,7 @@ The short version is below. [docs/troubleshooting.md](docs/troubleshooting.md) h
 | **Controller does nothing in games** | Check that the info panel (**Red**) shows your controller and *Connected*. Some games need the controller connected before they start. |
 | **"Padthru needs the ViGEmBus driver"** | Install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) and start Padthru again. |
 | **"Port 47811 is already in use"** | Padthru is already running; look for its tray icon. |
-| **No pairing code on the PC** | Windows: a *Izaton pairing* box opens in front on every monitor, plus a tray notification; right-click the tray icon: the top line shows the code, and **Open log** has a "PAIRING CODE" line. Linux: `journalctl --user -u padthru -f`. |
+| **No pairing code on the PC** | Windows: a *Izaton pairing* box opens in front on every monitor, plus a tray notification; click the tray icon: the control panel shows the code at the top, and **Log** has a "PAIRING CODE" line. Linux: `journalctl --user -u padthru -f`. |
 | **"Pairing is paused"** | Too many wrong codes in the last hour. Wait, or restart Padthru on the PC. |
 | **The TV asks for a code again** | The PC forgot the TV (Forget paired TVs, new install) or the TV app's storage was cleared. Type the new code. |
 

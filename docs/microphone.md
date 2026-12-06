@@ -34,8 +34,7 @@ Another device: set `"mic_device": "part of its name"` in `settings.json` (next 
 
 ## Use
 
-- PC: Izaton control panel → **Microphone → Microphone from the TV** (also in the right-click
-  menu). The line under it says what is happening:
+- PC: Izaton control panel → **Microphone → Microphone from the TV**. The line under it says what is happening:
   - *Live: pick "CABLE Output" as your mic*: working.
   - *Install VB-CABLE…*: do the setup above (the **Get VB-CABLE** link opens the page).
   - *TV: …*: the TV couldn't open the microphone (for example the headset isn't plugged in).
