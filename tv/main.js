@@ -32,7 +32,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.12'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.13'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -75,7 +75,11 @@ window.onerror = function (msg, src, line, col) {
     var h = $('hud'); h.className = 'card'; clearTimeout(hudTimer);
     if (ms) hudTimer = setTimeout(hideHud, ms);
   }
-  function hideHud() { clearTimeout(hudTimer); $('hud').className = 'card hidden'; hudGroup('hud-buttons'); }
+  function hideHud() {
+    clearTimeout(hudTimer); $('hud').className = 'card hidden';
+    // back to the main row once the panel has faded out, so nothing changes while it fades
+    hudTimer = setTimeout(function () { if ($('hud').className.indexOf('hidden') >= 0) hudGroup('hud-buttons'); }, 400);
+  }
   // The panel's tiles: the main row, or the tests row ('Testler').
   var hudTiles = 'hud-buttons';
   function hudGroup(id) {
@@ -89,7 +93,7 @@ window.onerror = function (msg, src, line, col) {
     var h = $('hud');
     if (h.className.indexOf('hidden') >= 0) showHud(0); else hideHud();
   }
-  // A line under the title for update news; ms = 0 keeps it.
+  // Update news, shown over the key hints at the bottom of the panel; ms = 0 keeps it.
   function note(msg, ms) {
     var el = $('note');
     if (!el) return;
@@ -675,29 +679,52 @@ window.onerror = function (msg, src, line, col) {
     var n = sources.map(function (s) { return s.number; });
     return n.length ? n : [1, 2, 3, 4];
   }
+  // Three rows, ▲ ▼ moves between them: the PC address (◀ ▶ or the number keys change its last
+  // part), the HDMI input (◀ ▶), and the buttons (◀ ▶ pick, OK presses). OK on a value row saves.
+  var setRow = 0, SET_ROWS = ['set-row-host', 'set-row-hdmi', 'set-buttons'];
+  function lastOctet() { return editOctet ? +editOctet : (host ? +host.split('.').pop() : 0); }
   function renderSettings() {
-    var last = editOctet || (host ? host.split('.').pop() : '');
-    $('set-host').innerHTML = prefix() + '.<b>' + (last || '…') + '</b>' + (editOctet ? '' : (host ? '' : ' (searching automatically)'));
-    $('set-hdmi').textContent = '◀  HDMI ' + draftHdmi + '  ▶';
+    var last = lastOctet();
+    $('set-host').innerHTML = last ? prefix() + '.<b>' + last + '</b>' : 'Automatic';
+    $('set-hdmi').textContent = 'HDMI ' + draftHdmi;
+    for (var i = 0; i < SET_ROWS.length; i++) {
+      var el = $(SET_ROWS[i]);
+      el.className = el.className.replace(/ ?sfocus/g, '') + (i === setRow ? ' sfocus' : '');
+    }
+    var btns = $('set-buttons').getElementsByTagName('button');
+    if (setRow !== 2) for (var j = 0; j < btns.length; j++) btns[j].className = '';
+    else if (ui) ui.reset('set-buttons');
+    $('set-hint').textContent = setRow === 0
+      ? (last ? 'Change the last number with ◀ ▶, or type it with the number keys.' : 'Izaton finds your PC by itself. Press ◀ ▶ to type its address instead.')
+      : setRow === 1 ? 'The HDMI input your PC is plugged into.'
+      : 'Find my PC forgets the address and searches the network again.';
   }
   function openSettings() {
-    settingsOpen = true; editOctet = ''; draftHdmi = hdmi || hdmiChoices()[0];
+    settingsOpen = true; editOctet = ''; draftHdmi = hdmi || hdmiChoices()[0]; setRow = 0;
+    hideHud();
     renderSettings(); $('settings').className = 'card';
-    if (ui) ui.reset('set-buttons');
   }
   function closeSettings() { settingsOpen = false; $('settings').className = 'card hidden'; }
   function settingsKey(c) {
     if (c >= 48 && c <= 57) {
       editOctet = (editOctet + (c - 48)).slice(-3);
       if (+editOctet > 254 || +editOctet === 0) editOctet = String(c - 48);
+      setRow = 0; renderSettings();
+    } else if (c === 38 || c === 40) {
+      setRow = Math.max(0, Math.min(SET_ROWS.length - 1, setRow + (c === 40 ? 1 : -1)));
       renderSettings();
-    } else if (c === 37 || c === 39) {
+    } else if ((c === 37 || c === 39) && setRow === 0) {
+      var n = lastOctet() || (myAddress() ? +myAddress().split('.').pop() : 100);
+      if (lastOctet()) n = n + (c === 39 ? 1 : -1);
+      if (n > 254) n = 1; if (n < 1) n = 254;
+      editOctet = String(n); renderSettings();
+    } else if ((c === 37 || c === 39) && setRow === 1) {
       var ch = hdmiChoices(), pos = ch.indexOf(draftHdmi);
       pos = (pos + (c === 39 ? 1 : ch.length - 1)) % ch.length;
       draftHdmi = ch[pos < 0 ? 0 : pos]; renderSettings();
-    } else if (ui && (c === 38 || c === 40)) {
-      ui.move('set-buttons', c === 40 ? 1 : -1);
-    } else if (c === 13 && ui && ui.current('set-buttons') !== 'save') {
+    } else if ((c === 37 || c === 39) && setRow === 2) {
+      if (ui) ui.move('set-buttons', c === 39 ? 1 : -1);
+    } else if (c === 13 && setRow === 2 && ui && ui.current('set-buttons') !== 'save') {
       settingsKey(ui.current('set-buttons') === 'search' ? 405 : 10009);
     } else if (c === 13) {
       closeSettings();
@@ -706,10 +733,11 @@ window.onerror = function (msg, src, line, col) {
         var addr = prefix() + '.' + (+editOctet);
         if (addr !== host) { host = addr; store.set('host', addr); reconnectNow(); }
       }
+      showHud(4000);
     } else if (c === 405) {
       closeSettings(); host = ''; store.set('host', ''); reconnectNow();
     } else if (c === 10009 || c === 404) {
-      closeSettings();
+      closeSettings(); showHud(4000);
     }
   }
 
@@ -729,7 +757,7 @@ window.onerror = function (msg, src, line, col) {
   if (kbm) kbm.init({
     send: function (msg) { return send(msg); },
     log: log,
-    onExit: function () { showHud(4000); }
+    onExit: function () { holdBack(); showHud(4000); }
   });
 
   /* ---------- keyboard and mouse test screen (kbtest.js) ---------- */
@@ -740,7 +768,7 @@ window.onerror = function (msg, src, line, col) {
       if (summary) log(String(summary).slice(0, 470));
     },
     log: log,
-    onExit: function () { showHud(4000); }
+    onExit: function () { holdBack(); showHud(4000); }
   });
 
   /* ---------- microphone (mic.js) ---------- */
@@ -773,11 +801,25 @@ window.onerror = function (msg, src, line, col) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
   });
 
+  // Back (and Esc on a keyboard, which the TV reports as Back) closes a screen on its way down.
+  // A held key keeps repeating, and those repeats must not reach the main panel, where Back
+  // leaves the app: so after a screen closes, Back does nothing until the key is let go.
+  var backHeldUntil = 0;
+  function isBack(e) { return e.keyCode === 10009 || e.code === 'Escape'; }
+  function holdBack() { backHeldUntil = Date.now() + 800; }
+  document.addEventListener('keyup', function (e) { if (isBack(e)) backHeldUntil = 0; });
+
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
+    if (isBack(e)) {
+      if (e.repeat || Date.now() < backHeldUntil) { holdBack(); e.preventDefault(); return; }
+      // one of the screens below takes this press; its repeats are swallowed above
+      if (pairing || (kbm && kbm.isOn()) || (kbTest && kbTest.isOpen()) || (capTest && capTest.isOpen()) ||
+          settingsOpen || hudTiles === 'hud-tests') holdBack();
+    }
     if (pairing) { pairingInput(c); e.preventDefault(); return; }
-    if (kbm && kbm.isOn()) { kbm.onKey(e); return; }
-    if (kbTest && kbTest.isOpen()) { kbTest.onKey(e); return; }
+    if (kbm && kbm.isOn()) { kbm.onKey(e); if (!kbm.isOn()) holdBack(); return; }
+    if (kbTest && kbTest.isOpen()) { kbTest.onKey(e); if (!kbTest.isOpen()) holdBack(); return; }
     if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
     if (c === 406 && capTest) { capTest.toggle(); return; }
@@ -815,7 +857,7 @@ window.onerror = function (msg, src, line, col) {
     hudGroup('hud-buttons');
     ui.onClick('hud-buttons', hudAction);
     ui.onClick('hud-tests', hudAction);
-    ui.onClick('set-buttons', function (act) { settingsKey(act === 'save' ? 13 : act === 'search' ? 405 : 10009); });
+    ui.onClick('set-buttons', function (act) { setRow = 2; settingsKey(act === 'save' ? 13 : act === 'search' ? 405 : 10009); });
   }
 
   document.addEventListener('visibilitychange', function () {
