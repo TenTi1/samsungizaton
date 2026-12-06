@@ -1292,6 +1292,25 @@ def status_tr(bridge):
     return "TV connected", f"{tv} · {pads}", "ok"
 
 
+def right_click_opens_panel(icon):
+    """pystray (Windows) shows the menu on a right click and runs the default item on a left click.
+    With an empty menu a right click does nothing, so treat it as a left click: one screen for both."""
+    handlers = getattr(icon, "_message_handlers", None)
+    if not isinstance(handlers, dict):
+        return
+    for msg, fn in list(handlers.items()):
+        if getattr(fn, "__name__", "") != "_on_notify":
+            continue
+
+        def on_notify(wparam, lparam, fn=fn):
+            if lparam == 0x0205:  # WM_RBUTTONUP -> WM_LBUTTONUP
+                lparam = 0x0202
+            return fn(wparam, lparam)
+
+        handlers[msg] = on_notify
+        return
+
+
 def run_tray(bridge):
     """The tray icon: a left click opens the control panel (panel.py), a right click a short menu."""
     import pystray
@@ -1509,19 +1528,24 @@ def run_tray(bridge):
         if "panel" in holder:
             holder["panel"].toggle()
 
-    # ---- the short right-click menu; its bold first item is what a left click does
-    menu = pystray.Menu(
-        pystray.MenuItem("Open control panel", open_panel, default=True, visible=lambda item: "panel" in holder),
-        pystray.MenuItem(lambda item: "● " + status_tr(bridge)[0] + " · " + (", ".join(local_addresses()[:1]) or "no IP"),
-                         None, enabled=False),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Keyboard and mouse from the TV", lambda icon, item: toggle_kbm(), checked=lambda item: bridge.kbm_enabled),
-        pystray.MenuItem("Microphone from the TV", lambda icon, item: toggle_mic(), checked=lambda item: bridge.mic_enabled),
-        pystray.MenuItem(update_menu_label, lambda icon, item: in_thread(update_clicked), enabled=lambda item: not upd["busy"]),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem(f"Quit {APP}", lambda icon, item: quit_app()),
-    )
+    # ---- one screen: both clicks open the control panel. The menu only holds the (hidden) default
+    # item a click runs. Without the panel (no tkinter) a small right-click menu is the fallback.
+    if "panel" in holder:
+        menu = pystray.Menu(pystray.MenuItem("Open control panel", open_panel, default=True, visible=False))
+    else:
+        menu = pystray.Menu(
+            pystray.MenuItem(lambda item: "● " + status_tr(bridge)[0] + " · " + (", ".join(local_addresses()[:1]) or "no IP"),
+                             None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Keyboard and mouse from the TV", lambda icon, item: toggle_kbm(), checked=lambda item: bridge.kbm_enabled),
+            pystray.MenuItem("Microphone from the TV", lambda icon, item: toggle_mic(), checked=lambda item: bridge.mic_enabled),
+            pystray.MenuItem(update_menu_label, lambda icon, item: in_thread(update_clicked), enabled=lambda item: not upd["busy"]),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(f"Quit {APP}", lambda icon, item: quit_app()),
+        )
     icon = pystray.Icon(APP, image, f"{APP}: waiting for the TV", menu)
+    if "panel" in holder:
+        right_click_opens_panel(icon)
 
     bridge.on_change = changed
     bridge.on_pin = lambda pin: show_pin_windows(icon, pin)

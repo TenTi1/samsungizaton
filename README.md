@@ -51,7 +51,7 @@ flowchart LR
   panel, then sends the new TV app to the TV by itself. You reinstall `Izaton.wgt` only rarely.
 - **Finds the PC by itself.** No addresses to type in most homes; you can still set one in
   Settings on the TV.
-- **Control panel.** Left-click the tray icon: connection status, controller type, keyboard
+- **Control panel.** Click the tray icon: connection status, controller type, keyboard
   and mouse, microphone, start with Windows, updates and logs, all in one place.
 
 ## Requirements
