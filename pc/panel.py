@@ -354,27 +354,16 @@ class ControlPanel:
             y += 22
         c.create_text(P(18), P(y), anchor="nw", text="The PC sees the controller as", fill=MUTED, font=self.font(12))
         y += 22
-        c.create_image(P(x0), P(y), anchor="nw", image=self.shape(inner, 36, 9, CARD))
-        modes = s.get("modes", [])
-        seg_w = (inner - 6) / max(1, len(modes))
-        for i, (key, label) in enumerate(modes):
-            sx = x0 + 3 + i * seg_w
-            tag = f"mode-{key}"
-            if key == s.get("pad_mode"):
-                c.create_image(P(sx), P(y + 3), anchor="nw", image=self.shape(seg_w, 30, 7, grad=True), tags=(tag,))
-                c.create_text(P(sx + seg_w / 2), P(y + 18), text=label, fill="#ffffff", font=self.font(13, True), tags=(tag,))
-            else:
-                bgi = c.create_image(P(sx), P(y + 3), anchor="nw", image=self.shape(seg_w, 30, 7, CARD), tags=(tag,))
-                c.create_text(P(sx + seg_w / 2), P(y + 18), text=label, fill="#b9bec9", font=self.font(13), tags=(tag,))
-                self.button(tag, ("set_pad_mode", key), [(bgi, {"image": self.shape(seg_w, 30, 7, CARD)},
-                                                          {"image": self.shape(seg_w, 30, 7, CARD_HOVER)})])
-        y += 36 + 6
+        y = self.segments(y, "mode", s.get("modes", []), s.get("pad_mode"), "set_pad_mode")
         y = self.switch(y, "step_aside", "Step aside for a controller on this PC",
                         "A controller plugged into this PC wins; the TV waits", s.get("step_aside"))
 
         # keyboard and mouse
         y = self.section(y + 4, "KEYBOARD AND MOUSE")
         y = self.switch(y, "kbm", "Keyboard and mouse from the TV", "A keyboard and mouse on the TV control this PC", s.get("kbm"))
+        c.create_text(P(18), P(y), anchor="nw", text="Mouse speed", fill=MUTED, font=self.font(12))
+        y += 22
+        y = self.segments(y, "speed", s.get("speeds", []), s.get("mouse_speed"), "set_mouse_speed")
 
         # microphone
         y = self.section(y + 4, "MICROPHONE")
@@ -470,6 +459,25 @@ class ControlPanel:
     def section(self, y, title):
         self.canvas.create_text(self.px(18), self.px(y), anchor="nw", text=title, fill=MUTED, font=self.font(10.5, True))
         return y + 20
+
+    def segments(self, y, name, items, current, action):
+        """A row of choices, the current one in the gradient; a click runs (action, key)."""
+        c, P = self.canvas, self.px
+        x0, inner = 14, WIDTH - 28
+        c.create_image(P(x0), P(y), anchor="nw", image=self.shape(inner, 36, 9, CARD))
+        seg_w = (inner - 6) / max(1, len(items))
+        for i, (key, label) in enumerate(items):
+            sx = x0 + 3 + i * seg_w
+            tag = f"{name}-{i}"
+            if key == current:
+                c.create_image(P(sx), P(y + 3), anchor="nw", image=self.shape(seg_w, 30, 7, grad=True), tags=(tag,))
+                c.create_text(P(sx + seg_w / 2), P(y + 18), text=label, fill="#ffffff", font=self.font(13, True), tags=(tag,))
+            else:
+                bgi = c.create_image(P(sx), P(y + 3), anchor="nw", image=self.shape(seg_w, 30, 7, CARD), tags=(tag,))
+                c.create_text(P(sx + seg_w / 2), P(y + 18), text=label, fill="#b9bec9", font=self.font(13), tags=(tag,))
+                self.button(tag, (action, key), [(bgi, {"image": self.shape(seg_w, 30, 7, CARD)},
+                                                  {"image": self.shape(seg_w, 30, 7, CARD_HOVER)})])
+        return y + 36 + 6
 
     def switch(self, y, key, title, desc, on, desc_fill=None):
         c, P = self.canvas, self.px

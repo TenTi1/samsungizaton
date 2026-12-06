@@ -40,6 +40,8 @@ class FakeKbm:
 fake = FakeKbm()
 backend = types.SimpleNamespace(VirtualPad=None, describe=lambda: "fake")
 bridge = padthru.Bridge(backend, 47898, False)
+check("the mouse speed starts at the default", bridge.mouse_speed == padthru.DEFAULT_MOUSE_SPEED, bridge.mouse_speed)
+bridge.set_mouse_speed(1.0)
 bridge.kbm_factory = lambda: fake
 tv = object()
 
@@ -57,6 +59,19 @@ bridge.keyboard_mouse(tv, {"mm": [10 ** 9, "x"]})
 bridge.keyboard_mouse(tv, {"mb": [True, 1]})
 bridge.keyboard_mouse(tv, {"kb": [5, 1]})
 check("odd values are clamped or ignored", fake.calls == [("move", 4000, 0), ("button", 0, True)], fake.calls)
+
+# mouse speed: movement is scaled and the fractions carry over, so slow moves still move
+fake.calls.clear()
+bridge.set_mouse_speed(0.5)
+for _ in range(4):
+    bridge.keyboard_mouse(tv, {"mm": [1, -3]})
+moved = [c for c in fake.calls if c[0] == "move"]
+check("at half speed, 4 moves of (1, -3) add up to (2, -6)",
+      sum(c[1] for c in moved) == 2 and sum(c[2] for c in moved) == -6, moved)
+check("odd speeds are clamped", padthru.clamp_speed("x") == padthru.DEFAULT_MOUSE_SPEED and padthru.clamp_speed(99) == 3.0
+      and padthru.clamp_speed(float("nan")) == padthru.DEFAULT_MOUSE_SPEED)
+bridge.set_mouse_speed(1.0)
+fake.calls.clear()
 
 fake.calls.clear()
 bridge.keyboard_mouse(tv, {"kr": 1})

@@ -122,13 +122,33 @@
     setTimeout(function () { setDown(code, false); }, 180);
   }
 
+  // Raw key timing, to see whether the TV delays or drops keys: every keydown/keyup with how long
+  // it waited before the app got it (lag), a down for a key already down (a lost keyup, or
+  // repeats sent as new presses) and an up for a key that wasn't down.
+  var raw = [], rawDown = {}, lagSum = 0, lagN = 0, lagMax = 0, downDown = 0, upNoDown = 0, t0 = 0;
+  function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function record(e) {
+    if (!open) return;
+    var t = now(), lag = Math.round(t - (e.timeStamp || t));
+    if (lag < 0 || lag > 10000) lag = -1;   // a timeStamp on another clock
+    var code = e.code || ('keyCode' + e.keyCode), down = e.type === 'keydown';
+    if (lag >= 0) { lagSum += lag; lagN++; if (lag > lagMax) lagMax = lag; }
+    if (down) { if (rawDown[code] && !e.repeat) downDown++; rawDown[code] = 1; }
+    else { if (!rawDown[code]) upNoDown++; delete rawDown[code]; }
+    if (raw.length < 1500) raw.push([Math.round(t - t0), down ? 'd' : 'u', code, e.repeat ? 1 : 0, lag]);
+  }
+  function timing() {
+    return 'Key delay: avg ' + (lagN ? Math.round(lagSum / lagN) : 0) + ' ms, max ' + lagMax + ' ms · second press without release: ' +
+      downDown + ' · release without press: ' + upNoDown;
+  }
+
   function status() {
     var drawn = 0, got = 0;
     for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0) { drawn++; if (hits[c]) got++; }
     var other = Object.keys(extra);
     $('kt-count').textContent = got + ' / ' + drawn + ' keys';
     $('kt-extra').textContent = other.length ? 'Not on the drawing: ' + other.join('  ') : '';
-    $('kt-move').textContent = 'Movement: ' + moved + (lockedMoves ? ' (locked: ' + lockedMoves + ')' : '') + (locked() ? ' · mouse locked' : '');
+    $('kt-move').textContent = 'Movement: ' + moved + (lockedMoves ? ' (locked: ' + lockedMoves + ')' : '') + (locked() ? ' · mouse locked' : '') + ' · ' + timing();
   }
 
   function onKey(e) {
@@ -146,6 +166,8 @@
     if (keyLog.length < 400) keyLog.push([code, e.key, e.keyCode]);
     paint(code); setDown(code, true); status();
   }
+  document.addEventListener('keydown', record, true);
+  document.addEventListener('keyup', record, true);
 
   function onKeyUp(e) {
     if (!open) return;
@@ -212,6 +234,7 @@
     open = true; startedAt = Date.now();
     hits = {}; extra = {}; mouseHits = {}; wheel = { up: 0, down: 0, left: 0, right: 0 };
     moved = 0; lockedMoves = 0; keyLog = []; fnDown = false; remap = {}; fnHits = 0;
+    raw = []; rawDown = {}; lagSum = 0; lagN = 0; lagMax = 0; downDown = 0; upNoDown = 0; t0 = now();
     if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(true, host && host.log);
     if (window.IzatonKbm && window.IzatonKbm.grabShortcuts) window.IzatonKbm.grabShortcuts(true, host && host.log);
     for (var c in els) paint(c);
@@ -234,10 +257,11 @@
     var missing = [];
     for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0 && !hits[c]) missing.push(c);
     var data = { seconds: Math.round((Date.now() - startedAt) / 1000), keys: keys, notOnDrawing: Object.keys(extra),
-                 notPressed: missing, fnCombos: fnHits, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
+                 notPressed: missing, fnCombos: fnHits,
+                 keyLagAvg: lagN ? Math.round(lagSum / lagN) : 0, keyLagMax: lagMax, downWithoutUp: downDown, upWithoutDown: upNoDown, raw: raw, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
     if (host) {
       host.send({ probe: { test: 'kbtest', t: Date.now(), data: data } },
-        'kbtest: ' + keys.length + ' keys, mouse ' + JSON.stringify(mouseHits) + ', wheel ' + JSON.stringify(wheel) +
+        'kbtest: ' + timing() + '; ' + keys.length + ' keys, mouse ' + JSON.stringify(mouseHits) + ', wheel ' + JSON.stringify(wheel) +
         ', moves ' + moved + ', off-drawing ' + Object.keys(extra).join(' '));
       if (host.onExit) host.onExit();
     }
