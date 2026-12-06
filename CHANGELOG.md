@@ -5,6 +5,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## [Unreleased]
 
 ### Added
+- **"Get ViGEmBus" link.** Without the ViGEmBus driver Izaton.exe no longer quits: it offers the download page once, keeps keyboard, mouse and microphone working, and the control panel's Controller section shows *ViGEmBus driver is not installed* with a **Get ViGEmBus** link (like *Get VB-CABLE* for the mic). Once the driver is installed, controllers start working within a few seconds, no restart of Izaton needed.
+- New README written for Izaton.
 - **Microphone from the TV.** The microphone of a headset plugged into the TV is sent to the PC (16-bit PCM, 48 kHz, 10 ms binary frames, encrypted when paired; `tv/mic.js`) and played into the free VB-CABLE virtual cable (`pc/mic.py`, PortAudio through `sounddevice`, WASAPI), so Discord and games can pick *CABLE Output* as their microphone. 30 ms jitter buffer, catches up by itself. Switch: control panel *Microphone from the TV* (shows whether it's live or VB-CABLE is missing), right-click menu, and the new **Mic** tile on the TV; a *Mic on* badge with a level bar on the TV while it runs. Setup: [docs/microphone.md](docs/microphone.md). TV app 0.6.0-izaton.12. `tests/microphone.py` (the real TV app in Node.js with a fake headset, plain and encrypted), `tests/mic_windows.py`.
 
 ### Changed
