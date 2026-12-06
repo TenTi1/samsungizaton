@@ -36,9 +36,9 @@ This page covers Windows. On Linux, see the [Linux troubleshooting table](linux.
 - Some games only look for controllers when they start. Connect first, then launch the game.
 - Steam: Padthru appears as a regular DualShock 4 or Xbox 360 controller. If a game shows the wrong button prompts or doesn't react, try the other kind: right-click the tray icon → *PC sees the controller as*.
 
-## "Padthru needs the ViGEmBus driver"
+## "ViGEmBus driver is not installed"
 
-Install ViGEmBus from <https://github.com/nefarius/ViGEmBus/releases/latest> and restart Padthru. If it's installed but still not found, check that **Nefarius Virtual Gamepad Emulation Bus** appears under *System devices* in Device Manager.
+Izaton keeps running without it (keyboard, mouse and microphone work), but it can't create controllers. Click **Get ViGEmBus** in the control panel (or install it from <https://github.com/nefarius/ViGEmBus/releases/latest>) and restart Windows if the installer asks; Izaton notices the driver by itself within a few seconds. If it's installed but still not found, check that **Nefarius Virtual Gamepad Emulation Bus** appears under *System devices* in Device Manager.
 
 ## Installing or updating the TV app fails
 

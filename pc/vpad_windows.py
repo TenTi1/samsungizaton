@@ -6,12 +6,32 @@ Two kinds: a wired Xbox 360 controller ("xbox") or a wired DualShock 4
 
 VIGEMBUS_URL = "https://github.com/nefarius/ViGEmBus/releases/latest"
 
-try:
-    import vgamepad as vg  # connects to ViGEmBus on import
-    _import_error = None
-except Exception as e:  # noqa: BLE001
-    vg = None
-    _import_error = e
+import time
+
+vg = None
+_import_error = None
+_tried_at = None
+
+
+def _load():
+    """Import vgamepad (it connects to ViGEmBus on import). Retried at most every 5 s, so
+    installing the driver while Izaton runs makes controllers work without a restart."""
+    global vg, _import_error, _tried_at
+    if vg is not None:
+        return True
+    now = time.monotonic()
+    if _tried_at is not None and now - _tried_at < 5:
+        return False
+    _tried_at = now
+    try:
+        import vgamepad
+        vg, _import_error = vgamepad, None
+    except Exception as e:  # noqa: BLE001
+        _import_error = e
+    return vg is not None
+
+
+_load()
 
 
 class BackendError(Exception):
@@ -21,11 +41,17 @@ class BackendError(Exception):
 
 
 def check():
-    if vg is None:
+    if not _load():
         raise BackendError(
-            "Padthru needs the free ViGEmBus driver to create a virtual controller, "
+            "Izaton needs the free ViGEmBus driver to create virtual controllers, "
             "and it isn't installed (or isn't running).\n\n"
-            "Install it, restart Windows if asked, then start Padthru again. (%r)" % (_import_error,))
+            "Keyboard, mouse and microphone still work without it. Install ViGEmBus, "
+            "restart Windows if asked, and controllers start working. (%r)" % (_import_error,))
+
+
+def available():
+    """True when ViGEmBus can be used (cheap; re-checks for a new install every 5 s)."""
+    return _load()
 
 
 def describe():
@@ -150,6 +176,7 @@ class VirtualPad:
     """One virtual controller: kind "xbox" (Xbox 360) or "playstation" (DualShock 4)."""
 
     def __init__(self, on_rumble, kind="xbox", on_light=None):
+        check()
         self.kind = kind
         if kind == "playstation":
             b, s = vg.DS4_BUTTONS, vg.DS4_SPECIAL_BUTTONS

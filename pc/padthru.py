@@ -42,6 +42,7 @@ VERSION = "0.6.0"
 PORT = 47811
 REPO_URL = "https://github.com/TenTi1/samsungizaton"
 MIC_HELP_URL = "https://vb-audio.com/Cable/"  # the free virtual cable the TV microphone plays into (docs/microphone.md)
+PAD_HELP_URL = "https://github.com/nefarius/ViGEmBus/releases/latest"  # the free driver for virtual controllers (Windows)
 STALE_AFTER = 0.6  # seconds without a packet from the TV -> release all inputs
 DESK_CHECK_EVERY = 2.0  # seconds between looks for a controller plugged into this PC
 
@@ -787,6 +788,11 @@ class Bridge:
         return (f"TV connected ({tv}), {len(live)} controller{'s' if len(live) != 1 else ''}"
                 + (f" ({', '.join(kinds)})" if kinds else ""))
 
+    def pad_driver_ok(self):
+        """False on Windows while the ViGEmBus driver is missing (controllers can't be created)."""
+        ok = getattr(self.backend, "available", None)
+        return True if ok is None else bool(ok())
+
     def get_pad(self, idx):
         if idx not in self.pads:
             self.pads[idx] = Pad(idx, self)
@@ -1344,6 +1350,9 @@ def run_tray(bridge):
     def mic_help():
         webbrowser.open(MIC_HELP_URL)
 
+    def pad_help():
+        webbrowser.open(PAD_HELP_URL)
+
     def forget_tvs():
         if message_box("Forget every TV paired with this PC?\n\nWhile pairing is on, each TV then has to pair "
                        "again with a new code.", yes_no=True):
@@ -1461,6 +1470,7 @@ def run_tray(bridge):
     def panel_state():
         title, detail, level = status_tr(bridge)
         mic_text, mic_ok = bridge.mic_status()
+        pad_missing = not bridge.pad_driver_ok()
         rel = upd["rel"]
         build = updater.BUILD or "dev"
         if upd["busy"]:
@@ -1477,13 +1487,14 @@ def run_tray(bridge):
             "step_aside": bridge.step_aside, "kbm": bridge.kbm_enabled, "autostart": autostart_enabled(),
             "mic": bridge.mic_enabled, "mic_text": mic_text, "mic_ok": mic_ok,
             "mic_help": bool(bridge.mic is not None and bridge.mic.no_cable) or not bridge.mic_enabled,
+            "pad_missing": pad_missing,
             "pairing_required": bridge.require_pairing, "paired": len(bridge.paired),
             "update_text": update_text, "update_button": button, "update_busy": upd["busy"],
         }
 
     actions = {
         "set_pad_mode": set_pad_mode, "step_aside": toggle_step_aside, "kbm": toggle_kbm,
-        "mic": toggle_mic, "mic_help": mic_help,
+        "mic": toggle_mic, "mic_help": mic_help, "pad_help": pad_help,
         "autostart": toggle_autostart, "forget_tvs": forget_tvs, "update": update_clicked,
         "open_log": open_log, "open_probe": open_probe, "set_token": set_token,
         "help": lambda: webbrowser.open(REPO_URL), "quit": quit_app,
@@ -1594,10 +1605,13 @@ def main():
         backend.check()
     except Exception as e:  # noqa: BLE001
         log.error("%s", e)
-        if IS_WINDOWS:
-            if message_box(f"{e}\n\nOpen the download page now?", yes_no=True, error=True):
-                webbrowser.open(getattr(e, "help_url", REPO_URL))
-        return 1
+        if not (IS_WINDOWS and hasattr(e, "help_url")):
+            return 1
+        # Windows without ViGEmBus: keep running (keyboard, mouse and microphone work); the control
+        # panel shows a "Get ViGEmBus" link, the same way the microphone shows "Get VB-CABLE".
+        if not args.console:
+            threading.Thread(target=lambda: message_box(f"{e}\n\nOpen the download page now?", yes_no=True)
+                             and webbrowser.open(e.help_url), name="vigem-help", daemon=True).start()
 
     guide = {k: settings.get(k) for k in ("guide_tap", "guide_hold", "guide_hold_seconds", "guide_passthrough")}
     if guide.get("guide_tap") or guide.get("guide_hold"):

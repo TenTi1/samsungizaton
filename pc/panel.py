@@ -298,7 +298,7 @@ class ControlPanel:
         fn = self.actions.get(name)
         if fn is None:
             return
-        if name in ("quit", "open_log", "open_probe", "help", "mic_help", "set_token", "forget_tvs", "update"):
+        if name in ("quit", "open_log", "open_probe", "help", "mic_help", "pad_help", "set_token", "forget_tvs", "update"):
             self._hide()
         threading.Thread(target=lambda: (fn(*args), self.refresh()), daemon=True).start()
         self.root.after(120, self._draw)
@@ -345,6 +345,13 @@ class ControlPanel:
 
         # controller
         y = self.section(y, "CONTROLLER")
+        if s.get("pad_missing"):
+            c.create_text(P(x0 + inner - 4), P(y - 20), anchor="ne", text="Get ViGEmBus", fill=ORANGE,
+                          font=self.font(10.5, True), tags=("pad-help",))
+            self.button("pad-help", "pad_help")
+            c.create_text(P(18), P(y), anchor="nw", text="ViGEmBus driver is not installed: controllers can't work yet",
+                          fill=RED, font=self.font(12), width=P(inner - 8))
+            y += 22
         c.create_text(P(18), P(y), anchor="nw", text="The PC sees the controller as", fill=MUTED, font=self.font(12))
         y += 22
         c.create_image(P(x0), P(y), anchor="nw", image=self.shape(inner, 36, 9, CARD))
