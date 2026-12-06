@@ -39,7 +39,8 @@ flowchart LR
   the control panel. A controller plugged into the PC itself takes over while it's there.
 - **Keyboard and mouse.** A keyboard and mouse plugged into the TV type and move on the PC.
   Open **Keyboard / Mouse** on the TV, click once to lock the mouse to the app, and play.
-  Leave with **Back** on the remote or by holding **Esc** for 2 seconds.
+  Leave with **Back** on the remote or **Ctrl + Alt + Backspace** on the keyboard. **Esc** goes to
+  the PC and never closes the TV app (not even held down).
 - **F1–F12 with Caps Lock.** The TV keeps the F keys for itself, so hold **Caps Lock** and
   press **1 … 0, \*, -** for **F1 … F12**. A short Caps Lock press still toggles Caps Lock.
 - **Headset microphone.** The mic of a headset plugged into the TV (USB-C headsets work best)
@@ -107,7 +108,7 @@ On the TV, press **OK** to show the panel. Its tiles:
 
 | Tile | What it does |
 |---|---|
-| **Keyboard / Mouse** | Sends the keyboard and mouse to the PC (Back or a 2-second Esc to leave). |
+| **Keyboard / Mouse** | Sends the keyboard and mouse to the PC (Back or Ctrl + Alt + Backspace to leave). |
 | **Mic** | Turns the headset microphone on or off. |
 | **Settings** | PC address and HDMI input (arrows change values, no number keys needed). |
 | **Tests** | Keyboard test, audio and mic test, USB test. |
