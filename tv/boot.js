@@ -10,6 +10,12 @@
  *  - "embedded": the files inside the installed package (index.html, the scripts named in
  *                this tag's data-scripts, the stylesheet in data-styles).
  *
+ * The page stays blank (#app.boot, see index.html) until the copy that runs is set up, so the
+ * installed files never flash up before the PC's copy replaces them.
+ *
+ * A PC copy is kept only for the package it was installed on (data-version): after a new
+ * Izaton.wgt is installed, its own files run until the PC sends another copy.
+ *
  * If the PC's copy fails to start (a script error before main.js says it's up, or two
  * starts in a row that never got that far) it is thrown away and the embedded copy runs.
  *
@@ -28,8 +34,13 @@
     return s[s.length - 1];
   })();
   var embeddedScripts = (me.getAttribute('data-scripts') || '').split(/\s+/).filter(Boolean);
+  var packageVersion = me.getAttribute('data-version') || '';
 
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function show() {
+    var app = document.getElementById('app');
+    if (app) app.className = '';
+  }
   function set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
 
   var boot = window.IzatonBoot = {
@@ -44,13 +55,14 @@
     ok: function () {
       boot.started = true;
       set(TRIES, 0);
+      show();
       if (boot.note) set(NOTE, null);
     },
 
     // Keeps a copy of the app from the PC and starts it. bundle: {v, h, html, styles, scripts}.
     install: function (bundle) {
       if (!valid(bundle)) return false;
-      var b = { f: 1, v: bundle.v, h: bundle.h, html: bundle.html, styles: bundle.styles, scripts: bundle.scripts };
+      var b = { f: 1, base: packageVersion, v: bundle.v, h: bundle.h, html: bundle.html, styles: bundle.styles, scripts: bundle.scripts };
       if (!set(KEY, JSON.stringify(b))) return false;
       set(TRIES, 0);
       set(NOTE, null);
@@ -106,6 +118,8 @@
   var stored = null;
   try { stored = JSON.parse(get(KEY) || 'null'); } catch (e) { stored = null; }
   if (stored && !valid(stored)) { boot.reset(); stored = null; }
+  // A new Izaton.wgt was installed since this copy came from the PC: the new package wins.
+  if (stored && packageVersion && stored.base !== packageVersion) { boot.reset(); stored = null; }
 
   if (stored) {
     var tries = parseInt(get(TRIES) || '0', 10) || 0;

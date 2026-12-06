@@ -5,15 +5,21 @@
 <title>Izaton</title>
 <script src="$WEBAPIS/webapis/webapis.js"></script>
 <link id="app-style" rel="stylesheet" href="style.css">
+<style>
+/* Shell only (an update from the PC can't change this): the page stays blank until boot.js has
+   picked the copy of the app that runs and that copy is set up, so the old look never flashes. */
+html, body { background: transparent; }
+#app { transition: opacity 0.25s ease; }
+#app.boot { opacity: 0; }
+</style>
 </head>
 <body>
 
-<div id="app">
+<div id="app" class="boot">
 <!-- izaton:app -->
 <div id="hud" class="card">
   <div class="hd"><div class="logo">Z</div><div><div class="title">Izaton</div><div class="build" id="ver"></div></div></div>
   <div id="err" class="err"></div>
-  <div id="note" class="note"></div>
   <div class="rows">
     <div class="row"><span class="k">PC</span><span id="pc" class="v bad">Starting…</span></div>
     <div class="row"><span class="k">Picture</span><span id="src" class="v">–</span></div>
@@ -26,21 +32,20 @@
   <div class="tiles" id="hud-tests" style="display:none">
     <button class="tile" data-act="kbtest"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M7 14h10"/></svg><span>Keyboard test</span></button><button class="tile" data-act="test"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Audio and mic</span></button><button class="tile" data-act="usb"><svg viewBox="0 0 24 24"><path d="M12 2v16M8 6l4-4 4 4M7 11v3l5 3M17 9v4l-5 3"/><circle cx="12" cy="20" r="2"/></svg><span>USB test</span></button><button class="tile" data-act="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>
   </div>
-  <div class="keys"><b>◀ ▶</b> pick <b>OK</b> open <b>1–4</b> HDMI <b>Back</b> exit <span class="dim">· OK opens this panel</span></div>
+  <div class="keys foot"><span><b>◀ ▶</b> pick <b>OK</b> open <b>1–4</b> HDMI <b>Back</b> exit <span class="dim">· OK opens this panel</span></span><div id="note" class="note"></div></div>
 </div>
 
 <div id="settings" class="card hidden">
   <div class="hd"><div class="logo">Z</div><div><div class="title">Settings</div><div class="build">PC address and HDMI input</div></div></div>
-  <div class="rows">
-    <div class="row"><span class="k">PC address</span><span class="v" id="set-host">–</span></div>
-    <div class="hint">Type the last part with the number keys, or pick <b>Search</b>.</div>
-    <div class="row"><span class="k">HDMI input</span><span class="v" id="set-hdmi">–</span></div>
-    <div class="hint">Change with ◀ ▶.</div>
+  <div class="srows">
+    <div class="srow" id="set-row-host"><span class="k">PC address</span><span class="sval"><i>◀</i><span id="set-host">–</span><i>▶</i></span></div>
+    <div class="srow" id="set-row-hdmi"><span class="k">HDMI input</span><span class="sval"><i>◀</i><span id="set-hdmi">–</span><i>▶</i></span></div>
+    <div class="shint" id="set-hint"></div>
   </div>
-  <div class="buttons" id="set-buttons">
-    <button data-act="save">Save</button><button data-act="search">Search</button><button data-act="cancel">Cancel</button>
+  <div class="buttons srow-buttons" id="set-buttons">
+    <button data-act="save">Save</button><button data-act="search">Find my PC</button><button data-act="cancel">Cancel</button>
   </div>
-  <div class="keys"><b>▲ ▼</b> pick <b>OK</b> press <b>Back</b> cancel</div>
+  <div class="keys"><b>▲ ▼</b> row <b>◀ ▶</b> change <b>OK</b> save <b>Back</b> cancel</div>
 </div>
 
 <div id="mic-badge" class="mic-badge off hidden"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mic-text">Mic off</span><span class="mic-meter"><span id="mic-level" class="mic-level"></span></span></div>
@@ -76,13 +81,17 @@
 </div>
 
 <script>
+// Never leave the page blank: show it once the app is up (boot.js), on a script error, or after 4 s.
+function izatonShow() { var a = document.getElementById('app'); if (a) a.className = ''; }
+setTimeout(izatonShow, 4000);
 window.onerror = function (msg, src, line, col) {
+  izatonShow();
   var el = document.getElementById('err');
   if (el) { el.textContent = 'JS error: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + line + ':' + col + ')'; el.style.display = 'block'; }
 };
 </script>
 <!-- The app's own files: boot.js runs these, or the newer copy the paired PC sent (see boot.js).
      The PC sends what's between the izaton:app markers, the stylesheet and these scripts. -->
-<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js mic.js main.js"></script>
+<script src="boot.js" data-scripts="errlog.js securelink.js ui.js probe.js kbm.js kbtest.js mic.js main.js" data-version="0.6.0-izaton.13"></script>
 </body>
 </html>

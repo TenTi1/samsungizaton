@@ -46,36 +46,47 @@ html, body {
 .title .build { margin-left: 10px; }
 
 .rows { padding: 16px 32px 8px; }
-.row { display: flex; gap: 22px; align-items: center; padding: 5px 0; }
+.row { display: flex; gap: 22px; align-items: center; height: 44px; }
 .k { width: 170px; color: #8d93a1; flex: none; }
-.v { flex: 1; }
-.v.ok::before, .v.bad::before {
+/* one line each, cut with … when long, so a new status never makes the panel grow or shrink */
+.v { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; margin-left: -8px; }
+#hud .v::before, .v.ok::before, .v.bad::before {
   content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 50%;
-  margin-right: 14px; vertical-align: middle; position: relative; top: -2px;
+  margin-right: 14px; vertical-align: middle; position: relative; top: -2px; background: #4a4f5c;
 }
-.v.ok::before { background: #3ddc84; box-shadow: 0 0 10px #3ddc84; }
-.v.bad::before { background: #f5b041; box-shadow: 0 0 10px #f5b041; }
+#hud .v.ok::before, .v.ok::before { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
+#hud .v.bad::before, .v.bad::before { background: #f5b041; box-shadow: 0 0 8px #f5b041; }
 .hint { color: #8d93a1; font-size: 21px; margin: 0 0 8px 192px; }
 .hint b { color: #eef0f4; }
 .hint.bad { color: #ff8f9c; }
 .ok { color: #eef0f4; }
 .bad { color: #eef0f4; }
 .note { display: none; margin: 16px 32px 0; padding: 10px 16px; border-radius: 12px; background: rgba(255, 138, 31, 0.14); color: #ffc58f; font-size: 21px; }
+/* on the panel the note sits over the key hints, in the same space, so nothing moves */
+.keys.foot { position: relative; height: 30px; line-height: 30px; white-space: nowrap; overflow: hidden; }
+.keys.foot .note {
+  position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; border-radius: 0;
+  padding: 0 32px; line-height: 58px; background: #2d2219; color: #ffc58f;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .err { display: none; margin: 16px 32px 0; padding: 10px 16px; border-radius: 12px; background: rgba(255, 90, 90, 0.14); color: #ffb3a8; font-size: 21px; }
 .red { color: #ff6b6b !important; }
 .green { color: #3ddc84 !important; }
 .yellow { color: #f5d250 !important; }
 .blue { color: #6aa8ff !important; }
 
-/* the panel's big tiles (arrows move, OK presses) */
-.tiles { display: flex; gap: 16px; padding: 12px 32px 24px; }
+/* the panel's big tiles (arrows move, OK presses): a fixed grid of six equal tiles, the same
+   for the main row and the tests row, so switching rows or moving the focus never shifts them */
+.tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; padding: 14px 32px 26px; }
 .tiles button {
-  flex: 1 1 auto; min-width: 150px; font: inherit; font-size: 22px; color: #d7dbe3; white-space: nowrap;
-  background: #22252e; border: 3px solid transparent; border-radius: 20px; padding: 18px 22px 14px;
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-  transition: transform 0.12s ease, background 0.12s ease;
+  box-sizing: border-box; height: 138px; min-width: 0; margin: 0; font: inherit; font-size: 21px; line-height: 1.2;
+  color: #d7dbe3; background: #22252e; border: 3px solid transparent; border-radius: 20px; padding: 16px 10px 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+  text-align: center; outline: none;
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
 }
-.tiles svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tiles button span { display: flex; align-items: center; justify-content: center; width: 100%; height: 50px; overflow: hidden; }
+.tiles svg { width: 44px; height: 44px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tiles button.focus {
   background: linear-gradient(135deg, #ff8a1f, #e3277f); color: #fff; border-color: #ffd2a8;
   transform: scale(1.06); box-shadow: 0 10px 30px rgba(227, 39, 127, 0.45);
@@ -98,8 +109,23 @@ html, body {
 body { cursor: none; } /* the mouse is for the PC; the capability test shows the pointer */
 body.probing { cursor: default; }
 
-#settings { top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 880px; }
-#set-host b { background: rgba(255, 138, 31, 0.25); padding: 0 8px; border-radius: 6px; }
+#settings { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 920px; min-width: 0; max-width: none; }
+#set-host b { color: #ffc58f; font-weight: bold; }
+/* settings: one row per setting; the focused row is outlined in orange and shows its ◀ ▶ */
+.srows { padding: 18px 32px 4px; }
+.srow {
+  display: flex; align-items: center; gap: 22px; height: 76px; padding: 0 20px; margin-bottom: 10px;
+  border-radius: 18px; background: #1c1e25; border: 3px solid transparent;
+}
+.srow .k { width: 190px; }
+.srow.sfocus { border-color: #ff8a1f; background: #2a2420; }
+.sval { flex: 1; display: flex; align-items: center; justify-content: space-between; font-size: 30px; }
+.sval i { font-style: normal; color: #ff8a1f; font-size: 24px; width: 40px; text-align: center; visibility: hidden; }
+.srow.sfocus .sval i { visibility: visible; }
+.shint { height: 34px; color: #8d93a1; font-size: 21px; padding: 2px 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.buttons.srow-buttons { padding: 8px 32px 22px; }
+.srow-buttons button { min-width: 180px; padding: 12px 26px; }
+.srow-buttons.sfocus button.focus { box-shadow: 0 8px 24px rgba(227, 39, 127, 0.4); }
 
 #probe { top: auto; bottom: 48px; left: 48px; right: 48px; max-width: none; }
 #probe-out { margin: 0; padding: 0 32px 20px; font-family: monospace; font-size: 20px; line-height: 1.4; white-space: pre-wrap; word-break: break-all; }
@@ -123,7 +149,8 @@ body.probing { cursor: default; }
 }
 .kbm-bar.hidden { opacity: 0; }
 
-#hud { max-width: 1140px; }
+/* the main panel has one fixed size: status changes only change text inside it */
+#hud { width: 1120px; min-width: 0; max-width: none; box-sizing: border-box; }
 
 /* microphone badge: top right, over the picture, while the headset mic goes to the PC */
 .mic-badge {
@@ -155,10 +182,10 @@ body.probing { cursor: default; }
 .kt-help .kt-key { height: auto; padding: 0 8px; display: inline-block; }
 .kt-key.kt-hit { background: #1d6b43; border-color: #3ddc84; color: #fff; }
 .kt-key.kt-down { background: linear-gradient(135deg, #ff8a1f, #e3277f); border-color: #ffd2a8; color: #fff; transform: scale(1.08); }
-.kt-bottom { display: flex; gap: 28px; margin-top: 10px; align-items: flex-start; }
+.kt-bottom { display: flex; gap: 28px; margin-top: 10px; align-items: flex-start; height: 204px; }
 .kt-mouse { display: grid; grid-template-columns: repeat(3, 110px); gap: 8px; }
 .kt-mouse .kt-key { width: 110px; }
 .kt-pad { position: relative; width: 320px; height: 200px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px dashed rgba(255, 255, 255, 0.25); }
 .kt-dot { position: absolute; left: 150px; top: 90px; width: 20px; height: 20px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 12px #ff8a1f; }
-.kt-info { flex: 1; font-family: monospace; font-size: 20px; line-height: 1.5; word-break: break-all; }
+.kt-info { flex: 1; min-width: 0; height: 200px; overflow: hidden; font-family: monospace; font-size: 20px; line-height: 1.5; word-break: break-all; }
 #kbtest > .title { padding: 0; }
