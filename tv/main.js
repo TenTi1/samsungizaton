@@ -32,7 +32,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.15'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.16'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -848,6 +848,11 @@ window.onerror = function (msg, src, line, col) {
       e.preventDefault();
       return;
     }
+    // Number and color keys are remote shortcuts (1-4 pick the HDMI input). A keyboard sends
+    // the same keyCodes for its 1-4 and F1-F4 but with a real code (Digit1, F1, ...): those
+    // do nothing here, so typing on the keyboard doesn't switch the picture.
+    var fromKeyboard = !!e.code && e.code.indexOf('XF86') !== 0;
+    if (fromKeyboard && ((c >= 48 && c <= 57) || (c >= 96 && c <= 105) || (c >= 403 && c <= 406))) { e.preventDefault(); return; }
     if (c >= 49 && c <= 52) { showPicture(c - 48); showHud(3000); }
     else if (c === 403) toggleHud();
     else if (c === 404) openSettings();
