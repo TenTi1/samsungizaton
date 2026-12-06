@@ -301,6 +301,8 @@
     keyboardLock: keyboardLock,
     grabShortcuts: grabShortcuts,
     isLeaveCombo: isLeaveCombo,
-    lock: lock
+    lock: lock,
+    // one press of a key, down and up (main.js: a short OK / Enter)
+    tap: function (code) { if (on) { send({ kb: [code, 1] }); send({ kb: [code, 0] }); } }
   };
 })();

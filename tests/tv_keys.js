@@ -141,8 +141,12 @@ mainKey({ code: 'KeyA', key: 'a', keyCode: 65 });
 check('with the panel up, other keyboard keys go to the PC and hide the panel', toPc.join() === 'KeyA' && !panelUp(), [toPc, mel('hud').className]);
 toPc = [];
 mainKey({ code: 'ArrowLeft', key: 'ArrowLeft', keyCode: 37 });
+check('with the panel hidden, arrows go to the PC and do not open the panel', toPc.join() === 'ArrowLeft' && !panelUp(), toPc);
+var taps = [];
+var realTap = sb2.IzatonKbm.tap;
+sb2.IzatonKbm.tap = function (c) { taps.push(c); };
 mainKey({ code: 'Enter', key: 'Enter', keyCode: 13 });
-check('with the panel hidden, arrows and Enter go to the PC', toPc.join() === 'ArrowLeft,Enter' && !panelUp(), toPc);
+check('a short OK / Enter goes to the PC as Enter, the panel stays hidden', taps.join() === 'Enter' && !panelUp(), [taps, mel('hud').className]);
 toPc = [];
 mainKey(ESC);
 check('Esc goes to the PC and does not close the app', toPc.join() === 'Escape' && exits === 0, [toPc, exits]);
@@ -166,6 +170,16 @@ check('keyboard 1-4 go to the PC, not to the HDMI input', pictures.length === 0 
 mainKey({ code: '', key: '2', keyCode: 50 });
 check('remote 2 still switches the HDMI input', pictures.length === 1, pictures);
 
-if (failed) { console.log(failed + ' failed'); process.exit(1); }
-console.log('all passed');
-process.exit(0);
+// a held OK opens the panel (needs the 700 ms timer)
+mel('hud').className = 'card hidden';
+taps = [];
+var downE = { code: 'Enter', key: 'Enter', keyCode: 13, repeat: false, preventDefault: function () {} };
+(m.listeners.keydown || []).forEach(function (f) { f(downE); });
+setTimeout(function () {
+  check('holding OK opens the panel', panelUp() && taps.length === 0, [mel('hud').className, taps]);
+  (m.listeners.keyup || []).forEach(function (f) { f(downE); });
+  check('letting go of a held OK sends nothing to the PC', taps.length === 0, taps);
+  if (failed) { console.log(failed + ' failed'); process.exit(1); }
+  console.log('all passed');
+  process.exit(0);
+}, 800);
