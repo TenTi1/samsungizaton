@@ -757,7 +757,7 @@ window.onerror = function (msg, src, line, col) {
   if (kbm) kbm.init({
     send: function (msg) { return send(msg); },
     log: log,
-    onExit: function () { holdBack(); showHud(4000); }
+    onExit: function () { holdBack(); kbmLeftAt = Date.now(); showHud(4000); }
   });
 
   /* ---------- keyboard and mouse test screen (kbtest.js) ---------- */
@@ -838,6 +838,9 @@ window.onerror = function (msg, src, line, col) {
     if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
     if (c === 406 && capTest) { capTest.toggle(); return; }
+    // A keyboard key the remote doesn't have turns keyboard/mouse mode on by itself (the
+    // first key goes to the PC too), so a keyboard just works: no button to press first.
+    if (kbm && !pairing && isKeyboardOnly(e)) { autoKbm('key ' + e.code); kbm.onKey(e); return; }
     // On-screen buttons, for remotes without number or color keys: OK shows the panel,
     // arrows pick a button, OK presses it.
     if (ui && (c === 13 || (c >= 37 && c <= 40))) {
@@ -861,6 +864,39 @@ window.onerror = function (msg, src, line, col) {
     else if (c === 10009 && keyboardEsc) toggleHud();   // Esc on a keyboard never closes the app
     else if (c === 10009) exitApp();                    // Back on the remote, from the main panel
   });
+
+  // Keys only a keyboard has. Arrows, Enter and Esc (= Back) come from the remote too, and
+  // remote-only keys have no code or an XF86 one.
+  function isKeyboardOnly(e) {
+    var code = e.code || '';
+    if (!code || code.indexOf('XF86') === 0 || code === 'Escape' || code === 'Enter' || code === 'NumpadEnter') return false;
+    if (/^Arrow/.test(code)) return false;
+    return !(kbm.isLeaveCombo && kbm.isLeaveCombo(e));
+  }
+  var kbmLeftAt = 0, mouseTravel = 0;
+  function screenOpen() {
+    return pairing || settingsOpen || (kbTest && kbTest.isOpen()) || (capTest && capTest.isOpen()) ||
+      $('hud').className.indexOf('hidden') < 0;
+  }
+  function autoKbm(why) {
+    if (!kbm || kbm.isOn()) return;
+    hideHud();
+    kbm.start();
+    log('keyboard/mouse mode on by itself (' + why + ')');
+  }
+  // The mouse: moving it a little or clicking with no panel on screen turns the mode on too.
+  // Not right after leaving the mode (Back), so the hand on the mouse doesn't bring it back.
+  document.addEventListener('mousemove', function (e) {
+    if (!kbm || kbm.isOn() || screenOpen() || Date.now() - kbmLeftAt < 3000) { mouseTravel = 0; return; }
+    mouseTravel += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
+    if (mouseTravel > 40) { mouseTravel = 0; autoKbm('mouse'); }
+  }, true);
+  document.addEventListener('mousedown', function (e) {
+    if (!kbm || kbm.isOn() || screenOpen()) return;
+    e.preventDefault();
+    autoKbm('click');
+    if (kbm.lock) kbm.lock();   // the click is the user gesture Pointer Lock needs
+  }, true);
 
   function hudAction(act) {
     if (act === 'settings') openSettings();

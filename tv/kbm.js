@@ -289,6 +289,7 @@
     FN_MAP: FN_MAP,
     keyboardLock: keyboardLock,
     grabShortcuts: grabShortcuts,
-    isLeaveCombo: isLeaveCombo
+    isLeaveCombo: isLeaveCombo,
+    lock: lock
   };
 })();
