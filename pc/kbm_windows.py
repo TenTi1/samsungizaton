@@ -44,11 +44,16 @@ class KeyboardMouse:
     def __init__(self):
         self.user32 = ctypes.WinDLL("user32", use_last_error=True)
         self.user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+        self.user32.SendInput.restype = wintypes.UINT
         self.down_keys, self.down_buttons = set(), set()
+        self.failures, self.last_error = 0, 0   # SendInput calls Windows refused (see Bridge.kbm_summary)
 
     def _send(self, *inputs):
         arr = (INPUT * len(inputs))(*inputs)
-        self.user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+        if self.user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)) != len(inputs):
+            # 5 = access denied: the window in front runs as administrator, or the lock screen / UAC is up
+            self.failures += 1
+            self.last_error = ctypes.get_last_error()
 
     def key(self, name, down):
         entry = KEYS.get(name)
