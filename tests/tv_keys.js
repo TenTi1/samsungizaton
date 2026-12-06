@@ -125,6 +125,16 @@ mainKey({ code: '', key: 'XF86Back', keyCode: 10009 });
 check('remote Back on the main panel closes the app', exits === 1, exits);
 mainKey({ code: '', key: 'XF86Exit', keyCode: KEYS.Exit });
 check('remote Exit closes the app', exits === 2, exits);
+var pictures = [];
+tizen.tvwindow = { show: function () { pictures.push('show'); }, hide: function () {}, setSource: function (s) { pictures.push('source'); },
+                   getSource: function () { return null; } };
+tizen.systeminfo = { getPropertyValue: function (n, ok) { pictures.push(n); } };
+pictures = [];
+mainKey({ code: 'Digit2', key: '2', keyCode: 50 });
+mainKey({ code: 'Numpad3', key: '3', keyCode: 51 });
+check('keyboard 1-4 on the main panel do not switch the HDMI input', pictures.length === 0, pictures);
+mainKey({ code: '', key: '2', keyCode: 50 });
+check('remote 2 still switches the HDMI input', pictures.length === 1, pictures);
 
 if (failed) { console.log(failed + ' failed'); process.exit(1); }
 console.log('all passed');
