@@ -1320,7 +1320,8 @@ def run_tray(bridge):
 
     logo = os.path.join(BUNDLE, "assets", "padthru.png")
     image = Image.open(logo)
-    upd = {"rel": None, "busy": False}
+    # phase: nokey, checking, latest, available, confirm, downloading, error (shown in the control panel)
+    upd = {"rel": None, "busy": False, "phase": "checking", "error": ""}
     holder = {}
 
     def in_thread(fn, *args):
@@ -1412,31 +1413,34 @@ def run_tray(bridge):
         log.info("update key saved")
         return True
 
-    def check_updates(manual):
+    def set_phase(phase, error=""):
+        upd["phase"], upd["error"] = phase, error
+        changed()
+
+    def check_updates(manual=False):
+        """Asks GitHub for a newer build; the answer shows in the control panel (no dialogs)."""
         token = load_settings().get("update_token")
         if not token:
-            if not manual or not set_token():
-                return
-            token = load_settings().get("update_token")
+            set_phase("nokey")
+            return
+        if upd["busy"]:
+            return
+        set_phase("checking")
         try:
             rel = updater.check(token)
         except updater.UpdateError as e:
             log.warning("update check: %s", e)
-            if manual:
-                message_box(f"Could not check for updates:\n{e}", error=True)
+            set_phase("error", f"Couldn't check: {e}")
             return
         new = rel is not None and (upd["rel"] or {}).get("build") != rel["build"]
         upd["rel"] = rel
-        changed()
         if rel is None:
             log.info("update check: build %d is the newest", updater.BUILD)
-            if manual:
-                message_box(f"{APP} is up to date (build {updater.BUILD}).")
+            set_phase("latest")
             return
         log.info("update available: %s (this is build %d)", rel["tag"], updater.BUILD)
-        if manual:
-            install_update()
-        elif new:
+        set_phase("available")
+        if new and not manual:
             notify(f"Build {rel['build']} is ready. Click the Izaton icon to install it.", f"{APP} update")
 
     def install_update():
@@ -1444,14 +1448,10 @@ def run_tray(bridge):
         if rel is None or upd["busy"]:
             return
         if not getattr(sys, "frozen", False):
-            message_box(f"Build {rel['build']} is out. This copy runs from source: update it with git pull.")
-            return
-        if not message_box(f"Update {APP} to build {rel['build']} now (this is build {updater.BUILD})?\n\n"
-                           f"{APP} closes and opens again in a few seconds; the TV reconnects by itself "
-                           "and takes the new TV app too.", yes_no=True):
+            set_phase("error", f"Build {rel['build']} is out. This copy runs from source: use git pull.")
             return
         upd["busy"] = True
-        changed()
+        set_phase("downloading")
         exe = sys.executable
         try:
             new = updater.download(rel, load_settings().get("update_token") or "", os.path.splitext(exe)[0] + ".new.exe")
@@ -1460,13 +1460,24 @@ def run_tray(bridge):
             updater.relaunch(exe, ["--updated"])
         except (updater.UpdateError, OSError) as e:
             upd["busy"] = False
-            changed()
             log.error("update failed: %s", e)
-            message_box(f"The update failed:\n{e}", error=True)
+            set_phase("error", f"Update failed: {e}")
             return
         quit_app()
 
-    def update_clicked():
+    def update_ask():
+        if upd["rel"] and not upd["busy"]:
+            set_phase("confirm")
+
+    def update_cancel():
+        if upd["phase"] == "confirm":
+            set_phase("available")
+
+    def add_key():
+        if set_token():
+            check_updates(True)
+
+    def update_clicked():  # the fallback right-click menu (no control panel)
         if upd["rel"]:
             install_update()
         else:
@@ -1479,25 +1490,39 @@ def run_tray(bridge):
         return f"Update to build {rel['build']}" if rel else "Check for updates"
 
     def auto_check():
-        time.sleep(20)
+        time.sleep(3)  # at start, then every 6 hours
         while True:
-            if load_settings().get("update_token"):
+            if not upd["busy"]:
                 check_updates(False)
             time.sleep(6 * 3600)
+
+    def update_card():
+        """(text, small line, buttons) for the panel's update card; buttons are (label, action, primary)."""
+        rel, phase, build = upd["rel"], upd["phase"], updater.BUILD or "dev"
+        n = rel["build"] if rel else "?"
+        if phase == "nokey":
+            return "Updates need a key", "A one-time read-only GitHub key", [("Add key", "add_key", True)]
+        if phase == "checking":
+            return "Checking for updates…", f"This is build {build}", []
+        if phase == "latest":
+            return "You're on the latest version", f"Build {build}", [("Check", "update_check", False)]
+        if phase == "available":
+            return f"Build {n} is available", f"You have build {build}", [("Update", "update_ask", True)]
+        if phase == "confirm":
+            return (f"Install build {n} now?", f"{APP} restarts by itself",
+                    [("Cancel", "update_cancel", False), ("Install", "update_install", True)])
+        if phase == "downloading":
+            return f"Updating to build {n}…", f"{APP} restarts by itself in a moment", []
+        err = upd["error"] or "Unknown error"
+        return "Update problem", err if len(err) <= 44 else err[:43] + "…", [("Retry", "update_check", True)]
 
     # ---- the control panel (left click)
     def panel_state():
         title, detail, level = status_tr(bridge)
         mic_text, mic_ok = bridge.mic_status()
         pad_missing = not bridge.pad_driver_ok()
-        rel = upd["rel"]
         build = updater.BUILD or "dev"
-        if upd["busy"]:
-            update_text, button = "Updating…", "Wait"
-        elif rel:
-            update_text, button = f"Build {rel['build']} is ready", "Update"
-        else:
-            update_text, button = f"Build {build} · " + ("up to date" if load_settings().get("update_token") else "not checked"), "Check"
+        update_text, update_sub, update_buttons = update_card()
         return {
             "version": f"Version {VERSION} · build {build}",
             "title": title, "detail": detail, "level": level,
@@ -1508,14 +1533,15 @@ def run_tray(bridge):
             "mic_help": bool(bridge.mic is not None and bridge.mic.no_cable) or not bridge.mic_enabled,
             "pad_missing": pad_missing,
             "pairing_required": bridge.require_pairing, "paired": len(bridge.paired),
-            "update_text": update_text, "update_button": button, "update_busy": upd["busy"],
+            "update_text": update_text, "update_sub": update_sub, "update_buttons": update_buttons,
         }
 
     actions = {
         "set_pad_mode": set_pad_mode, "step_aside": toggle_step_aside, "kbm": toggle_kbm,
         "mic": toggle_mic, "mic_help": mic_help, "pad_help": pad_help,
-        "autostart": toggle_autostart, "forget_tvs": forget_tvs, "update": update_clicked,
-        "open_log": open_log, "open_probe": open_probe, "set_token": set_token,
+        "autostart": toggle_autostart, "forget_tvs": forget_tvs, "update_check": lambda: check_updates(True),
+        "update_ask": update_ask, "update_cancel": update_cancel, "update_install": install_update, "add_key": add_key,
+        "open_log": open_log, "open_probe": open_probe, "set_token": add_key,
         "help": lambda: webbrowser.open(REPO_URL), "quit": quit_app,
     }
     try:

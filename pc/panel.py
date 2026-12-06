@@ -298,7 +298,7 @@ class ControlPanel:
         fn = self.actions.get(name)
         if fn is None:
             return
-        if name in ("quit", "open_log", "open_probe", "help", "mic_help", "pad_help", "set_token", "forget_tvs", "update"):
+        if name in ("quit", "open_log", "open_probe", "help", "mic_help", "pad_help", "set_token", "add_key", "forget_tvs"):
             self._hide()
         threading.Thread(target=lambda: (fn(*args), self.refresh()), daemon=True).start()
         self.root.after(120, self._draw)
@@ -406,20 +406,37 @@ class ControlPanel:
         # general
         y = self.section(y, "GENERAL")
         y = self.switch(y, "autostart", "Start with Windows", None, s.get("autostart"))
-        c.create_image(P(x0), P(y + 2), anchor="nw", image=self.shape(inner, 44, 10, CARD))
-        c.create_text(P(x0 + 14), P(y + 24), anchor="w", text=ICONS["update"], fill=MUTED, font=self.font(13, family=ICON_FONT))
-        c.create_text(P(x0 + 36), P(y + 24), anchor="w", text=s.get("update_text", ""), fill=TEXT, font=self.font(13))
-        label = s.get("update_button", "Check")
-        bw = 24 + len(label) * 7.5
-        if s.get("update_busy"):
-            c.create_image(P(x0 + inner - 10 - bw), P(y + 11), anchor="nw", image=self.shape(bw, 26, 7, OFF))
-            c.create_text(P(x0 + inner - 10 - bw / 2), P(y + 24), text=label, fill=MUTED, font=self.font(12.5, True))
+        # update card: what the last check found, and its buttons (no dialogs)
+        sub = s.get("update_sub", "")
+        ch = 58 if sub else 44
+        c.create_image(P(x0), P(y + 2), anchor="nw", image=self.shape(inner, ch, 10, CARD))
+        c.create_text(P(x0 + 14), P(y + 2 + ch / 2), anchor="w", text=ICONS["update"], fill=MUTED,
+                      font=self.font(13, family=ICON_FONT))
+        bx = x0 + inner - 10
+        for i, (label, act, primary) in enumerate(reversed(s.get("update_buttons") or [])):
+            bw = 22 + len(label) * 7.2
+            bx -= bw
+            tag = f"upd-{i}"
+            by = y + 2 + ch / 2 - 13
+            if primary:
+                c.create_image(P(bx), P(by), anchor="nw", image=self.shape(bw, 26, 7, grad=True), tags=(tag,))
+                self.button(tag, act)
+            else:
+                img = c.create_image(P(bx), P(by), anchor="nw", image=self.shape(bw, 26, 7, "#2c2f3a"), tags=(tag,))
+                self.button(tag, act, [(img, {"image": self.shape(bw, 26, 7, "#2c2f3a")},
+                                        {"image": self.shape(bw, 26, 7, "#3a3e4a")})])
+            c.create_text(P(bx + bw / 2), P(by + 13), text=label, fill="#ffffff", font=self.font(12.5, True), tags=(tag,))
+            bx -= 6
+        text_w = bx - (x0 + 36) - 4
+        if sub:
+            c.create_text(P(x0 + 36), P(y + 12), anchor="nw", text=s.get("update_text", ""), fill=TEXT,
+                          font=self.font(13), width=P(text_w))
+            c.create_text(P(x0 + 36), P(y + 33), anchor="nw", text=sub, fill=MUTED, font=self.font(11),
+                          width=P(text_w))
         else:
-            c.create_image(P(x0 + inner - 10 - bw), P(y + 11), anchor="nw", image=self.shape(bw, 26, 7, grad=True), tags=("upd",))
-            c.create_text(P(x0 + inner - 10 - bw / 2), P(y + 24), text=label, fill="#ffffff", font=self.font(12.5, True),
-                          tags=("upd",))
-            self.button("upd", "update")
-        y += 2 + 44 + 12
+            c.create_text(P(x0 + 36), P(y + 24), anchor="w", text=s.get("update_text", ""), fill=TEXT,
+                          font=self.font(13), width=P(text_w))
+        y += 2 + ch + 12
 
         # footer
         c.create_line(0, P(y), P(WIDTH), P(y), fill=LINE)
