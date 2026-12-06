@@ -135,7 +135,22 @@
     if (lag >= 0) { lagSum += lag; lagN++; if (lag > lagMax) lagMax = lag; }
     if (down) { if (rawDown[code] && !e.repeat) downDown++; rawDown[code] = 1; }
     else { if (!rawDown[code]) upNoDown++; delete rawDown[code]; }
+    if (down) typeKey(e);
     if (raw.length < 1500) raw.push([Math.round(t - t0), down ? 'd' : 'u', code, e.repeat ? 1 : 0, lag]);
+  }
+  // A line to type into: every keydown as the TV gives it (repeats included), so typing can be
+  // checked by eye. Backspace deletes; the last 70 characters show.
+  var typed = '';
+  function typeKey(e) {
+    var k = e.key || '';
+    if (k === 'Backspace') typed = typed.slice(0, -1);
+    else if (k === 'Enter') typed += ' ⏎ ';
+    else if (k === 'Tab') typed += '⇥';
+    else if (k.length === 1) typed += k;
+    else return;
+    if (typed.length > 400) typed = typed.slice(-200);
+    var el = $('kt-type');
+    if (el) el.textContent = typed.slice(-70);
   }
   function timing() {
     return 'Key delay: avg ' + (lagN ? Math.round(lagSum / lagN) : 0) + ' ms, max ' + lagMax + ' ms · second press without release: ' +
@@ -234,6 +249,7 @@
     open = true; startedAt = Date.now();
     hits = {}; extra = {}; mouseHits = {}; wheel = { up: 0, down: 0, left: 0, right: 0 };
     moved = 0; lockedMoves = 0; keyLog = []; fnDown = false; remap = {}; fnHits = 0;
+    typed = ''; if ($('kt-type')) $('kt-type').textContent = '';
     raw = []; rawDown = {}; lagSum = 0; lagN = 0; lagMax = 0; downDown = 0; upNoDown = 0; t0 = now();
     if (window.IzatonKbm && window.IzatonKbm.keyboardLock) window.IzatonKbm.keyboardLock(true, host && host.log);
     if (window.IzatonKbm && window.IzatonKbm.grabShortcuts) window.IzatonKbm.grabShortcuts(true, host && host.log);
@@ -258,7 +274,7 @@
     for (var c in els) if (c.indexOf('mouse') !== 0 && c.indexOf('wheel') !== 0 && !hits[c]) missing.push(c);
     var data = { seconds: Math.round((Date.now() - startedAt) / 1000), keys: keys, notOnDrawing: Object.keys(extra),
                  notPressed: missing, fnCombos: fnHits,
-                 keyLagAvg: lagN ? Math.round(lagSum / lagN) : 0, keyLagMax: lagMax, downWithoutUp: downDown, upWithoutDown: upNoDown, raw: raw, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
+                 typed: typed.slice(-200), keyLagAvg: lagN ? Math.round(lagSum / lagN) : 0, keyLagMax: lagMax, downWithoutUp: downDown, upWithoutDown: upNoDown, raw: raw, mouse: mouseHits, wheel: wheel, moves: moved, lockedMoves: lockedMoves, log: keyLog };
     if (host) {
       host.send({ probe: { test: 'kbtest', t: Date.now(), data: data } },
         'kbtest: ' + timing() + '; ' + keys.length + ' keys, mouse ' + JSON.stringify(mouseHits) + ', wheel ' + JSON.stringify(wheel) +

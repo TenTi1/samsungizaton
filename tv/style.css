@@ -189,3 +189,9 @@ body.probing { cursor: default; }
 .kt-dot { position: absolute; left: 150px; top: 90px; width: 20px; height: 20px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 12px #ff8a1f; }
 .kt-info { flex: 1; min-width: 0; height: 200px; overflow: hidden; font-family: monospace; font-size: 20px; line-height: 1.5; word-break: break-all; }
 #kbtest > .title { padding: 0; }
+
+.kt-type { margin: 6px 0 2px; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); font-family: monospace;
+  font-size: 26px; white-space: pre; overflow: hidden; height: 36px; line-height: 36px; direction: ltr; }
+.kt-type-label { color: #93a1b0; font-family: inherit; font-size: 20px; }
+.kt-caret { color: #ff8a1f; animation: kt-blink 1s steps(1) infinite; }
+@keyframes kt-blink { 50% { opacity: 0; } }
