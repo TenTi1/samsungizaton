@@ -558,6 +558,8 @@ class Bridge:
         self.kbm_factory = None   # set to load_kbm() by main(); tests set their own
         self.kbm = None
         self.kbm_owner = None     # the TV websocket that last sent keyboard/mouse input
+        self.kbm_stats = {"keys": 0, "moves": 0, "clicks": 0, "wheel": 0}   # this session, for the log
+        self.kbm_ignored_at = 0.0
         self.kbm_error_at = 0.0
         # Microphone: the headset plugged into the TV plays into a virtual cable here (mic.py).
         self.mic_enabled = settings.get("mic") is True
@@ -989,6 +991,11 @@ class Bridge:
         {"mw": [dy, dx]}      wheel, in notches (+dy = towards the user)
         {"kr": 1}             release every key and button (the TV left keyboard/mouse mode)"""
         if not self.kbm_enabled or self.desk_pads:
+            now = time.monotonic()
+            if now - self.kbm_ignored_at > 30:
+                self.kbm_ignored_at = now
+                log.info("keyboard/mouse from the TV ignored: %s", "turned off in the control panel" if not self.kbm_enabled
+                         else "paused for the controller plugged into this PC")
             return
         if self.kbm is None:
             try:
@@ -1002,25 +1009,47 @@ class Bridge:
                 return
         self.kbm_owner = ws
         kbm = self.kbm
+        st = self.kbm_stats
+        if not any(st.values()):
+            log.info("keyboard/mouse: input from the TV is arriving")
         try:
             kb = msg.get("kb")
             if isinstance(kb, list) and len(kb) == 2 and isinstance(kb[0], str):
                 kbm.key(kb[0][:32], bool(kb[1]))
+                st["keys"] += bool(kb[1])
                 if self.debug:
                     log.info("key %s %s", kb[0][:32], "down" if kb[1] else "up")
             mm = msg.get("mm")
             if isinstance(mm, list) and len(mm) == 2:
                 kbm.move(as_int(mm[0], 4000), as_int(mm[1], 4000))
+                st["moves"] += 1
             mb = msg.get("mb")
             if isinstance(mb, list) and len(mb) == 2:
                 kbm.button(as_int(mb[0], 9), bool(mb[1]))
+                st["clicks"] += bool(mb[1])
             mw = msg.get("mw")
             if isinstance(mw, list) and mw:
                 kbm.wheel(as_int(mw[0], 20), as_int(mw[1], 20) if len(mw) > 1 else 0)
+                st["wheel"] += 1
             if msg.get("kr"):
                 kbm.release_all()
+                self.kbm_summary()
         except Exception as e:  # noqa: BLE001
             log.error("keyboard/mouse input failed: %s", e)
+
+    def kbm_summary(self):
+        """One log line per keyboard/mouse session: what arrived and whether Windows took it."""
+        st = self.kbm_stats
+        fails = getattr(self.kbm, "failures", 0)
+        line = "keyboard/mouse session: %d keys, %d mouse moves, %d clicks, %d wheel" % (
+            st["keys"], st["moves"], st["clicks"], st["wheel"])
+        if fails:
+            log.warning("%s; Windows refused %d inputs (error %s: a program running as administrator "
+                        "is in front, or the lock screen)", line, fails, getattr(self.kbm, "last_error", "?"))
+            self.kbm.failures = 0
+        else:
+            log.info(line)
+        self.kbm_stats = dict.fromkeys(st, 0)
 
     def release_kbm(self):
         if self.kbm is not None:
@@ -1028,6 +1057,8 @@ class Bridge:
                 self.kbm.release_all()
             except Exception:  # noqa: BLE001
                 pass
+            if any(self.kbm_stats.values()):
+                self.kbm_summary()
         self.kbm_owner = None
 
     def set_kbm_enabled(self, on):
