@@ -32,7 +32,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.20'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.21'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -819,6 +819,12 @@ window.onerror = function (msg, src, line, col) {
   function holdBack() { backHeldUntil = Date.now() + 800; }
   document.addEventListener('keyup', function (e) { if (isBack(e)) backHeldUntil = 0; });
 
+  var OK_HOLD_MS = 700, okTimer = null;
+  document.addEventListener('keyup', function (e) {
+    if (e.code !== 'Enter') return;
+    if (okTimer) { clearTimeout(okTimer); okTimer = null; if (kbm) kbm.tap('Enter'); }   // a short press: Enter to the PC
+  });
+
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
     var keyboardEsc = e.code === 'Escape';
@@ -842,6 +848,13 @@ window.onerror = function (msg, src, line, col) {
     // keyboard's, so while the panel is up they move in it; everything else from the keyboard
     // (and, with the panel hidden, every key) goes to the PC.
     if (!panelUp() && remoteBack) { e.preventDefault(); openPanel(); return; }   // Back opens the panel
+    // OK on the remote and Enter on a keyboard are the same key to the app. With the panel
+    // hidden, a short press goes to the PC as Enter (on release) and holding it opens the panel.
+    if (!panelUp() && kbm && kbm.isOn() && e.code === 'Enter') {
+      e.preventDefault();
+      if (!okTimer && !e.repeat) okTimer = setTimeout(function () { okTimer = null; openPanel(); }, OK_HOLD_MS);
+      return;
+    }
     if (kbm && kbm.isOn() && e.code && e.code.indexOf('XF86') !== 0 && !(panelUp() && navKey)) {
       if (panelUp()) hideHud();
       kbm.onKey(e);
