@@ -32,7 +32,7 @@ window.onerror = function (msg, src, line, col) {
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0-izaton.19'; // shown in the PC log, so the two TV apps can be told apart
+  var VERSION = '0.6.0-izaton.20'; // shown in the PC log, so the two TV apps can be told apart
   var PORT = 47811;
   var POLL_MS = 4;             // how often controllers are read
   var KEEPALIVE_MS = 100;      // unchanged state is resent this often (the PC releases input after 600 ms of silence)
@@ -757,7 +757,7 @@ window.onerror = function (msg, src, line, col) {
   if (kbm) kbm.init({
     send: function (msg) { return send(msg); },
     log: log,
-    onExit: function () { holdBack(); kbmLeftAt = Date.now(); showHud(4000); }
+    onBack: function () { holdBack(); openPanel(); }
   });
 
   /* ---------- keyboard and mouse test screen (kbtest.js) ---------- */
@@ -822,10 +822,9 @@ window.onerror = function (msg, src, line, col) {
   document.addEventListener('keydown', function (e) {
     var c = e.keyCode;
     var keyboardEsc = e.code === 'Escape';
-    if (c === EXIT && !keyboardEsc && !(kbm && kbm.isOn()) && !(kbTest && kbTest.isOpen())) {
-      e.preventDefault(); exitApp(); return;                  // Exit on the remote
+    if (c === EXIT && !keyboardEsc && !(kbTest && kbTest.isOpen())) {
+      e.preventDefault(); exitApp(); return;                  // Exit on the remote (or a held Back)
     }
-    if (c === EXIT && keyboardEsc && !(kbm && kbm.isOn())) { e.preventDefault(); return; }   // a held Esc
     if (isBack(e)) {
       if (e.repeat || Date.now() < backHeldUntil) { holdBack(); e.preventDefault(); return; }
       // one of the screens below takes this press; its repeats are swallowed above
@@ -833,19 +832,23 @@ window.onerror = function (msg, src, line, col) {
           settingsOpen || hudTiles === 'hud-tests') holdBack();
     }
     if (pairing) { pairingInput(c); e.preventDefault(); return; }
-    if (kbm && kbm.isOn()) { kbm.onKey(e); if (!kbm.isOn()) holdBack(); return; }
     if (kbTest && kbTest.isOpen()) { kbTest.onKey(e); if (!kbTest.isOpen()) holdBack(); return; }
     if (capTest && capTest.isOpen()) { capTest.onKey(e); return; }
     if (settingsOpen) { settingsKey(c); e.preventDefault(); return; }
-    if (c === 406 && capTest) { capTest.toggle(); return; }
-    // A keyboard key the remote doesn't have turns keyboard/mouse mode on by itself (the
-    // first key goes to the PC too), so a keyboard just works: no button to press first.
-    if (kbm && !pairing && isKeyboardOnly(e)) { autoKbm('key ' + e.code); kbm.onKey(e); return; }
-    // On-screen buttons, for remotes without number or color keys: OK shows the panel,
-    // arrows pick a button, OK presses it.
-    if (ui && (c === 13 || (c >= 37 && c <= 40))) {
-      var visible = $('hud').className.indexOf('hidden') < 0;
-      if (!visible) { hudGroup('hud-buttons'); showHud(15000); }
+    if (c === 406 && capTest && !e.code) { capTest.toggle(); return; }
+    var remoteBack = c === 10009 && !keyboardEsc;
+    var navKey = c === 13 || (c >= 37 && c <= 40);
+    // Only the remote drives the panel. The remote's arrows and OK send the same keys as a
+    // keyboard's, so while the panel is up they move in it; everything else from the keyboard
+    // (and, with the panel hidden, every key) goes to the PC.
+    if (!panelUp() && remoteBack) { e.preventDefault(); openPanel(); return; }   // Back opens the panel
+    if (kbm && kbm.isOn() && e.code && e.code.indexOf('XF86') !== 0 && !(panelUp() && navKey)) {
+      if (panelUp()) hideHud();
+      kbm.onKey(e);
+      return;
+    }
+    if (ui && navKey) {
+      if (!panelUp()) openPanel();
       else if (c === 13) hudAction(ui.current(hudTiles));
       else { ui.move(hudTiles, c === 37 || c === 38 ? -1 : 1); showHud(15000); }
       e.preventDefault();
@@ -861,42 +864,24 @@ window.onerror = function (msg, src, line, col) {
     else if (c === 404) openSettings();
     else if (c === 405) usbProbe();
     else if (c === 10009 && hudTiles === 'hud-tests') { hudGroup('hud-buttons'); showHud(15000); }
-    else if (c === 10009 && keyboardEsc) toggleHud();   // Esc on a keyboard never closes the app
-    else if (c === 10009) exitApp();                    // Back on the remote, from the main panel
+    else if (c === 10009 && keyboardEsc) toggleHud();   // Esc on a keyboard (no PC link) never closes the app
+    else if (c === 10009) hideHud();                    // Back on the remote hides the panel; hold it to leave
   });
 
-  // Keys only a keyboard has. Arrows, Enter and Esc (= Back) come from the remote too, and
-  // remote-only keys have no code or an XF86 one.
-  function isKeyboardOnly(e) {
-    var code = e.code || '';
-    if (!code || code.indexOf('XF86') === 0 || code === 'Escape' || code === 'Enter' || code === 'NumpadEnter') return false;
-    if (/^Arrow/.test(code)) return false;
-    return !(kbm.isLeaveCombo && kbm.isLeaveCombo(e));
+  function panelUp() { return $('hud').className.indexOf('hidden') < 0; }
+  function openPanel() { hudGroup('hud-buttons'); showHud(15000); }
+
+  // Keyboard and mouse always go to the PC while the app is in front; test screens and
+  // pairing have them to themselves for a while. Checked on every poll.
+  function kbmWanted() {
+    return !pairing && !document.hidden && !(kbTest && kbTest.isOpen()) && !(capTest && capTest.isOpen());
   }
-  var kbmLeftAt = 0, mouseTravel = 0;
-  function screenOpen() {
-    return pairing || settingsOpen || (kbTest && kbTest.isOpen()) || (capTest && capTest.isOpen()) ||
-      $('hud').className.indexOf('hidden') < 0;
+  function keepKbm() {
+    if (!kbm) return;
+    var want = kbmWanted();
+    if (want && !kbm.isOn()) kbm.start();
+    else if (!want && kbm.isOn()) kbm.stop(true);
   }
-  function autoKbm(why) {
-    if (!kbm || kbm.isOn()) return;
-    hideHud();
-    kbm.start();
-    log('keyboard/mouse mode on by itself (' + why + ')');
-  }
-  // The mouse: moving it a little or clicking with no panel on screen turns the mode on too.
-  // Not right after leaving the mode (Back), so the hand on the mouse doesn't bring it back.
-  document.addEventListener('mousemove', function (e) {
-    if (!kbm || kbm.isOn() || screenOpen() || Date.now() - kbmLeftAt < 3000) { mouseTravel = 0; return; }
-    mouseTravel += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
-    if (mouseTravel > 40) { mouseTravel = 0; autoKbm('mouse'); }
-  }, true);
-  document.addEventListener('mousedown', function (e) {
-    if (!kbm || kbm.isOn() || screenOpen()) return;
-    e.preventDefault();
-    autoKbm('click');
-    if (kbm.lock) kbm.lock();   // the click is the user gesture Pointer Lock needs
-  }, true);
 
   function hudAction(act) {
     if (act === 'settings') openSettings();
@@ -904,7 +889,6 @@ window.onerror = function (msg, src, line, col) {
     else if (act === 'back') { hudGroup('hud-buttons'); showHud(15000); }
     else if (act === 'test') { if (capTest) { hideHud(); capTest.toggle(); } }
     else if (act === 'mic') { if (mic) { mic.toggle(); showHud(5000); } }
-    else if (act === 'kbm') { if (kbm) { hideHud(); kbm.start(); } }
     else if (act === 'kbtest') { if (kbTest) { hideHud(); kbTest.start(); } }
     else if (act === 'usb') { hudGroup('hud-buttons'); usbProbe(); }
     else if (act === 'update') updateNow();
@@ -932,7 +916,7 @@ window.onerror = function (msg, src, line, col) {
   log(describeTv());
   reportStartup();
   connect();
-  setInterval(function () { poll(); if (kbm) kbm.flush(); }, POLL_MS);
+  setInterval(function () { poll(); keepKbm(); if (kbm) kbm.flush(); }, POLL_MS);
   // Up and running: boot.js keeps this copy (a PC copy that never gets here is dropped).
   if (Boot) Boot.ok();
 })();

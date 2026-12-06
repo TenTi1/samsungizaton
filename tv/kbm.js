@@ -1,12 +1,13 @@
 /*
  * Izaton keyboard and mouse mode: a keyboard and mouse plugged into the TV go to the PC.
  *
- * Started from the on-screen "Klavye/Mouse" button. While it is on:
+ * Always on while the app is in front (main.js keeps it running; test screens and pairing
+ * pause it). Only the remote drives the panel: its Back opens it. While it is on:
  *   keys       every key down / up goes to the PC by its physical key (KeyboardEvent.code)
  *   mouse      a click locks the pointer (Pointer Lock), then movement goes to the PC as
  *              relative motion, summed every 4 ms; buttons and the wheel go too
  *   F1-F12     the TV keeps them; hold Caps Lock and press the number row (1 ... 0 * -)
- *   leaving    Ctrl + Alt + Backspace on the keyboard, or Back on the TV remote.
+ *   panel      Back on the TV remote (or Ctrl + Alt + Backspace) opens Izaton's panel.
  *   Esc        the TV reports Esc as its Back key (keyCode 10009, code "Escape") and a held
  *              Esc as Exit, which would close the app. Exit is registered (main.js), so the
  *              TV leaves it to the app; every Esc press goes to the PC as one tap.
@@ -156,8 +157,8 @@
       if (e.keyCode !== EXIT_CODE() && !e.repeat) { send({ kb: ['Escape', 1] }); send({ kb: ['Escape', 0] }); }
       return;
     }
-    if (e.keyCode === 10009 || e.keyCode === EXIT_CODE()) { stop(); return; }   // Back / Exit on the remote
-    if (isLeaveCombo(e)) { stop(); return; }
+    // Back / Exit on the remote, or Ctrl + Alt + Backspace: main.js opens the panel
+    if (e.keyCode === 10009 || e.keyCode === EXIT_CODE() || isLeaveCombo(e)) { if (host && host.onBack) host.onBack(); return; }
     // a registered remote key from the remote itself (no keyboard code); keyboard keys that share
     // its keyCode (Alt = Menu = 18) keep their code and go on to the PC
     var remote = grabbed[e.keyCode];
@@ -257,13 +258,14 @@
     on = true; held = {}; dx = 0; dy = 0; fnDown = false; remap = {}; stats = newStats();
     keyboardLock(true, host && host.log);
     grabShortcuts(true, host && host.log);
-    document.body.className = 'kbm';
+    if (!/(^| )kbm( |$)/.test(document.body.className)) document.body.className += ' kbm';
     listeners.forEach(function (l) { document.addEventListener(l[0], l[1], l[0] === 'wheel' ? { passive: false, capture: true } : true); });
-    showBar(0);
+    showBar(locked() ? 3000 : 8000);
     if (host) host.log('keyboard/mouse mode on');
   }
 
-  function stop() {
+  // quiet: main.js stops it for a test screen or while the app is hidden, and starts it again
+  function stop(quiet) {
     if (!on) return;
     on = false;
     for (var code in held) {
@@ -277,14 +279,14 @@
     keyboardLock(false);
     grabShortcuts(false);
     unlock();
-    document.body.className = '';
+    document.body.className = document.body.className.replace(/(^| )kbm( |$)/g, ' ').trim();
     showBar(1);
     var st = stats; stats = null;
     if (host) host.log('keyboard/mouse session on the TV: ' + st.keys + ' keys, ' + st.downs + ' clicks, ' + st.moves +
       ' mouse moves, ' + st.wheel + ' wheel, key delay avg ' + (st.lagN ? Math.round(st.lagSum / st.lagN) : 0) + ' ms max ' + st.lagMax +
       ' ms, pointer locked ' + st.locked + 'x, lock refused ' + st.lockErr + 'x, sent ' +
       st.sent + ' messages, ' + st.unsent + ' not sent (no PC)');
-    if (host) { host.log('keyboard/mouse mode off'); if (host.onExit) host.onExit(); }
+    if (host) { host.log('keyboard/mouse mode off'); if (host.onExit && !quiet) host.onExit(); }
   }
 
   window.IzatonKbm = {
