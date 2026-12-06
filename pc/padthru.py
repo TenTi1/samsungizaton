@@ -1660,8 +1660,9 @@ def main():
         # Windows without ViGEmBus: keep running (keyboard, mouse and microphone work); the control
         # panel shows a "Get ViGEmBus" link, the same way the microphone shows "Get VB-CABLE".
         if not args.console:
-            threading.Thread(target=lambda: message_box(f"{e}\n\nOpen the download page now?", yes_no=True)
-                             and webbrowser.open(e.help_url), name="vigem-help", daemon=True).start()
+            text, url = f"{e}\n\nOpen the download page now?", e.help_url  # e is cleared after the except block
+            threading.Thread(target=lambda: message_box(text, yes_no=True) and webbrowser.open(url),
+                             name="vigem-help", daemon=True).start()
 
     guide = {k: settings.get(k) for k in ("guide_tap", "guide_hold", "guide_hold_seconds", "guide_passthrough")}
     if guide.get("guide_tap") or guide.get("guide_hold"):
