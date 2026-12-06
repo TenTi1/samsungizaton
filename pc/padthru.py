@@ -218,6 +218,18 @@ def load_kbm():
     return KeyboardMouse
 
 
+MOUSE_SPEEDS = (0.25, 0.5, 0.75, 1.0, 1.5)
+DEFAULT_MOUSE_SPEED = 0.5
+
+
+def clamp_speed(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return DEFAULT_MOUSE_SPEED
+    return min(3.0, max(0.1, v)) if v == v else DEFAULT_MOUSE_SPEED
+
+
 def as_int(v, limit):
     """A whole number from the TV, clamped to +-limit (0 for anything else)."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -560,6 +572,10 @@ class Bridge:
         self.kbm_owner = None     # the TV websocket that last sent keyboard/mouse input
         self.kbm_stats = {"keys": 0, "moves": 0, "clicks": 0, "wheel": 0}   # this session, for the log
         self.kbm_ignored_at = 0.0
+        # Mouse speed: TV mouse movement is multiplied by this (the TV counts its own screen's
+        # pixels, so 1.0 felt far too fast on a PC); the remainder carries over, so slow moves still move.
+        self.mouse_speed = clamp_speed(settings.get("mouse_speed", DEFAULT_MOUSE_SPEED))
+        self.mouse_rest = [0.0, 0.0]
         self.kbm_error_at = 0.0
         # Microphone: the headset plugged into the TV plays into a virtual cable here (mic.py).
         self.mic_enabled = settings.get("mic") is True
@@ -1021,7 +1037,7 @@ class Bridge:
                     log.info("key %s %s", kb[0][:32], "down" if kb[1] else "up")
             mm = msg.get("mm")
             if isinstance(mm, list) and len(mm) == 2:
-                kbm.move(as_int(mm[0], 4000), as_int(mm[1], 4000))
+                kbm.move(*self.scale_move(as_int(mm[0], 4000), as_int(mm[1], 4000)))
                 st["moves"] += 1
             mb = msg.get("mb")
             if isinstance(mb, list) and len(mb) == 2:
@@ -1036,6 +1052,21 @@ class Bridge:
                 self.kbm_summary()
         except Exception as e:  # noqa: BLE001
             log.error("keyboard/mouse input failed: %s", e)
+
+    def scale_move(self, dx, dy):
+        """TV mouse movement to PC movement at the chosen speed, keeping the fractions."""
+        out = []
+        for i, d in enumerate((dx, dy)):
+            total = d * self.mouse_speed + self.mouse_rest[i]
+            whole = int(total)            # toward zero
+            self.mouse_rest[i] = total - whole
+            out.append(whole)
+        return out
+
+    def set_mouse_speed(self, speed):
+        self.mouse_speed = clamp_speed(speed)
+        self.mouse_rest = [0.0, 0.0]
+        log.info("mouse speed: %g", self.mouse_speed)
 
     def kbm_summary(self):
         """One log line per keyboard/mouse session: what arrived and whether Windows took it."""
@@ -1385,6 +1416,10 @@ def run_tray(bridge):
         save_settings(pad=mode)
         bridge.set_pad_mode(mode)
 
+    def set_mouse_speed(speed):
+        save_settings(mouse_speed=speed)
+        bridge.set_mouse_speed(speed)
+
     def toggle_step_aside():
         on = not bridge.step_aside
         save_settings(step_aside=on)
@@ -1560,6 +1595,7 @@ def run_tray(bridge):
             "ip": ", ".join(local_addresses()[:1]),
             "modes": [(m, PAD_MODES_SHORT.get(m, m)) for m in PAD_MODES], "pad_mode": bridge.pad_mode,
             "step_aside": bridge.step_aside, "kbm": bridge.kbm_enabled, "autostart": autostart_enabled(),
+            "speeds": [(v, f"{v:g}×") for v in MOUSE_SPEEDS], "mouse_speed": bridge.mouse_speed,
             "mic": bridge.mic_enabled, "mic_text": mic_text, "mic_ok": mic_ok,
             "mic_help": bool(bridge.mic is not None and bridge.mic.no_cable) or not bridge.mic_enabled,
             "pad_missing": pad_missing,
@@ -1569,6 +1605,7 @@ def run_tray(bridge):
 
     actions = {
         "set_pad_mode": set_pad_mode, "step_aside": toggle_step_aside, "kbm": toggle_kbm,
+        "set_mouse_speed": set_mouse_speed,
         "mic": toggle_mic, "mic_help": mic_help, "pad_help": pad_help,
         "autostart": toggle_autostart, "forget_tvs": forget_tvs, "update_check": lambda: check_updates(True),
         "update_ask": update_ask, "update_cancel": update_cancel, "update_install": install_update, "add_key": add_key,

@@ -49,7 +49,13 @@
   function EXIT_CODE() { return window.IzatonExitCode || 10182; }
   // per session, for the PC log: what the TV saw and what it could send
   var stats = null;
-  function newStats() { return { keys: 0, downs: 0, moves: 0, wheel: 0, sent: 0, unsent: 0, locked: 0, lockErr: 0 }; }
+  function keyLag(e) {
+    if (!stats) return;
+    var t = window.performance && performance.now ? performance.now() : Date.now(), lag = Math.round(t - (e.timeStamp || t));
+    if (lag < 0 || lag > 10000) return;
+    stats.lagSum += lag; stats.lagN++; if (lag > stats.lagMax) stats.lagMax = lag;
+  }
+  function newStats() { return { lagSum: 0, lagN: 0, lagMax: 0, keys: 0, downs: 0, moves: 0, wheel: 0, sent: 0, unsent: 0, locked: 0, lockErr: 0 }; }
   function send(msg) {
     var ok = host ? host.send(msg) : false;
     if (stats) { if (ok) stats.sent++; else stats.unsent++; }
@@ -142,6 +148,7 @@
   /* ---------- keys (main.js passes every keydown here while on) ---------- */
   function onKey(e) {
     e.preventDefault();
+    keyLag(e);
     var code = e.code || '';
     note(e);
     if (code === 'Escape') {
@@ -174,6 +181,7 @@
   function onKeyUp(e) {
     if (!on) return;
     e.preventDefault();
+    keyLag(e);
     var code = e.code || '';
     if (code === 'Escape') return;                                      // sent as a tap on the way down
     if (code === FN_KEY) {
@@ -273,7 +281,8 @@
     showBar(1);
     var st = stats; stats = null;
     if (host) host.log('keyboard/mouse session on the TV: ' + st.keys + ' keys, ' + st.downs + ' clicks, ' + st.moves +
-      ' mouse moves, ' + st.wheel + ' wheel, pointer locked ' + st.locked + 'x, lock refused ' + st.lockErr + 'x, sent ' +
+      ' mouse moves, ' + st.wheel + ' wheel, key delay avg ' + (st.lagN ? Math.round(st.lagSum / st.lagN) : 0) + ' ms max ' + st.lagMax +
+      ' ms, pointer locked ' + st.locked + 'x, lock refused ' + st.lockErr + 'x, sent ' +
       st.sent + ' messages, ' + st.unsent + ' not sent (no PC)');
     if (host) { host.log('keyboard/mouse mode off'); if (host.onExit) host.onExit(); }
   }

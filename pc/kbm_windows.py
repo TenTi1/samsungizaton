@@ -4,6 +4,8 @@ games read), mouse movement as relative motion (what raw-input games read).
 Windows doesn't let a normal program type into a program running as administrator; run
 Izaton as administrator too if a game needs that."""
 import ctypes
+import threading
+import time
 from ctypes import wintypes
 
 from keymap import KEYS
@@ -12,6 +14,11 @@ INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x1, 0x2, 0x8
 MOUSEEVENTF_MOVE, MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL = 0x1, 0x800, 0x1000
 WHEEL_DELTA = 120
+# Typematic repeat, like a real keyboard: Windows doesn't repeat keys that SendInput holds down,
+# so a held Backspace or arrow deleted or moved only once. The last key pressed repeats.
+REPEAT_DELAY, REPEAT_EVERY = 0.5, 1 / 30
+NO_REPEAT = {"ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft",
+             "MetaRight", "CapsLock", "NumLock", "ScrollLock", "Pause", "PrintScreen"}
 # MouseEvent.button -> (down flag, up flag, mouseData)
 MOUSE_BUTTONS = {0: (0x2, 0x4, 0), 2: (0x8, 0x10, 0), 1: (0x20, 0x40, 0), 3: (0x80, 0x100, 1), 4: (0x80, 0x100, 2)}
 
@@ -47,6 +54,10 @@ class KeyboardMouse:
         self.user32.SendInput.restype = wintypes.UINT
         self.down_keys, self.down_buttons = set(), set()
         self.failures, self.last_error = 0, 0   # SendInput calls Windows refused (see Bridge.kbm_summary)
+        self.lock = threading.Lock()
+        self.repeat = None      # (key name, next time) of the key that repeats
+        self.closed = False
+        threading.Thread(target=self._repeater, name="key-repeat", daemon=True).start()
 
     def _send(self, *inputs):
         arr = (INPUT * len(inputs))(*inputs)
@@ -55,16 +66,36 @@ class KeyboardMouse:
             self.failures += 1
             self.last_error = ctypes.get_last_error()
 
-    def key(self, name, down):
-        entry = KEYS.get(name)
-        if not entry or down == (name in self.down_keys):
-            return
-        (self.down_keys.add if down else self.down_keys.discard)(name)
-        scan, extended, _ = entry
+    def _key_input(self, name, down):
+        scan, extended, _ = KEYS[name]
         flags = KEYEVENTF_SCANCODE | (KEYEVENTF_EXTENDEDKEY if extended else 0) | (0 if down else KEYEVENTF_KEYUP)
         i = INPUT(type=INPUT_KEYBOARD)
         i.u.ki = KEYBDINPUT(0, scan, flags, 0, 0)
         self._send(i)
+
+    def key(self, name, down):
+        entry = KEYS.get(name)
+        if not entry or down == (name in self.down_keys):
+            return
+        with self.lock:
+            (self.down_keys.add if down else self.down_keys.discard)(name)
+            self._key_input(name, down)
+            if down and name not in NO_REPEAT:
+                self.repeat = (name, time.monotonic() + REPEAT_DELAY)
+            elif not down and self.repeat and self.repeat[0] == name:
+                self.repeat = None
+
+    def _repeater(self):
+        while not self.closed:
+            time.sleep(0.01)
+            with self.lock:
+                if self.repeat and time.monotonic() >= self.repeat[1]:
+                    name = self.repeat[0]
+                    if name in self.down_keys:
+                        self._key_input(name, True)     # a repeat is another key down, as from a keyboard
+                        self.repeat = (name, self.repeat[1] + REPEAT_EVERY)
+                    else:
+                        self.repeat = None
 
     def _mouse(self, flags, dx=0, dy=0, data=0):
         i = INPUT(type=INPUT_MOUSE)
@@ -95,4 +126,5 @@ class KeyboardMouse:
             self.button(number, False)
 
     def close(self):
+        self.closed = True
         self.release_all()
