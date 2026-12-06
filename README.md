@@ -38,9 +38,9 @@ flowchart LR
   as an **Xbox 360** controller, or a **DualShock 4** for PlayStation pads. Pick the type in
   the control panel. A controller plugged into the PC itself takes over while it's there.
 - **Keyboard and mouse.** A keyboard and mouse plugged into the TV type and move on the PC.
-  Open **Keyboard / Mouse** on the TV, click once to lock the mouse to the app, and play.
-  Leave with **Back** on the remote or **Ctrl + Alt + Backspace** on the keyboard. **Esc** goes to
-  the PC and never closes the TV app (not even held down).
+  While the Izaton app is open they always go to the PC: just type, click once to lock the
+  mouse to the app, and play. Every keyboard key goes to the PC (arrows, Enter and **Esc** too;
+  Esc never closes the TV app). Only the remote drives Izaton's panel: **Back** opens it.
 - **F1–F12 with Caps Lock.** The TV keeps the F keys for itself, so hold **Caps Lock** and
   press **1 … 0, \*, -** for **F1 … F12**. A short Caps Lock press still toggles Caps Lock.
 - **Headset microphone.** The mic of a headset plugged into the TV (USB-C headsets work best)
@@ -104,11 +104,11 @@ keyboard, mouse and headset, and open **Izaton** from the TV's apps.
 
 ## Using it
 
-On the TV, press **OK** to show the panel. Its tiles:
+On the TV, press **Back** on the remote to show the panel (arrows pick, OK opens, Back hides it;
+hold Back to leave the app). Its tiles:
 
 | Tile | What it does |
 |---|---|
-| **Keyboard / Mouse** | Sends the keyboard and mouse to the PC (Back or Ctrl + Alt + Backspace to leave). |
 | **Mic** | Turns the headset microphone on or off. |
 | **Settings** | PC address and HDMI input (arrows change values, no number keys needed). |
 | **Tests** | Keyboard test, audio and mic test, USB test. |

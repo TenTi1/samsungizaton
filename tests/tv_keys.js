@@ -4,10 +4,13 @@
  *   node tests/tv_keys.js
  *
  * Checks: Esc goes to the PC as one tap and never ends keyboard/mouse mode; a held Esc (Exit)
- * neither closes the app nor sends more; Ctrl+Alt+Backspace and remote Back leave the mode;
- * the shortcut keys are registered only while the mode is on; a keyboard F key that comes in
- * as a registered remote key goes to the PC by its code; the remote's volume keys change the
- * TV's volume; on the main panel Esc never closes the app while remote Back / Exit do.
+ * neither closes the app nor sends more; Ctrl+Alt+Backspace and remote Back open the panel
+ * and keep the mode on; the shortcut keys are registered only while the mode is on; a
+ * keyboard F key that comes in as a registered remote key goes to the PC by its code; the
+ * remote's volume keys change the TV's volume. main.js: keyboard and mouse are always on;
+ * with the panel hidden every keyboard key (arrows and Enter too) goes to the PC and remote
+ * Back opens the panel; with the panel up the arrows move in it and Back hides it; only
+ * Exit (a held Back) closes the app, a keyboard Esc never does.
  */
 var fs = require('fs'), vm = require('vm'), path = require('path');
 var tv = path.join(__dirname, '..', 'tv');
@@ -51,7 +54,9 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(tv, 'kbm.js'), 'utf8'), sandbox, { filename: 'kbm.js' });
 var kbm = sandbox.IzatonKbm;
-kbm.init({ send: function (m) { sent.push(JSON.stringify(m)); return true; }, log: function (m) { logs.push(m); }, onExit: function () {} });
+var backs = 0;
+kbm.init({ send: function (m) { sent.push(JSON.stringify(m)); return true; }, log: function (m) { logs.push(m); },
+           onBack: function () { backs++; } });
 sandbox.IzatonExitCode = KEYS.Exit;
 
 function key(type, o) {
@@ -85,54 +90,79 @@ sent = [];
 key('keydown', { code: 'ControlLeft', keyCode: 17, ctrl: true });
 key('keydown', { code: 'AltLeft', keyCode: 18, ctrl: true, alt: true });
 key('keydown', { code: 'Backspace', keyCode: 8, ctrl: true, alt: true });
-check('Ctrl+Alt+Backspace leaves the mode and lets Ctrl and Alt go', !kbm.isOn() &&
-      sent.indexOf('{"kb":["ControlLeft",0]}') >= 0 && sent.indexOf('{"kb":["AltLeft",0]}') >= 0 && sent.indexOf('{"kb":["Backspace",1]}') < 0, sent);
-check('shortcut keys handed back to the TV after the mode', !registered.ChannelList && !registered.VolumeUp, registered);
-kbm.start();
+check('Ctrl+Alt+Backspace opens the panel, keeps the mode on, Backspace not sent', backs === 1 && kbm.isOn() &&
+      sent.indexOf('{"kb":["Backspace",1]}') < 0, [backs, sent]);
 key('keydown', { code: '', key: 'XF86Back', keyCode: 10009 });
-check('remote Back leaves the mode', !kbm.isOn(), kbm.isOn());
+check('remote Back opens the panel and keeps the mode on', backs === 2 && kbm.isOn(), [backs, kbm.isOn()]);
+sent = [];
+kbm.stop(true);
+check('stopping lets held keys go', sent.indexOf('{"kb":["ControlLeft",0]}') >= 0 && sent.indexOf('{"kb":["AltLeft",0]}') >= 0, sent);
+check('shortcut keys handed back to the TV after the mode', !registered.ChannelList && !registered.VolumeUp, registered);
 
 // main.js: the main panel
-var m = { els: {}, listeners: {} };
+var m = { els: {}, listeners: {}, ticks: [] };
 function mel(id) { return m.els[id] || (m.els[id] = { id: id, className: 'hidden', style: {}, textContent: '', innerHTML: '', getAttribute: function () { return null; } }); }
 var sb2 = {
-  console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: function () {}, Date: Date, Math: Math, JSON: JSON,
-  tizen: tizen, WebSocket: function () { this.close = function () {}; },
+  console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, Date: Date, Math: Math, JSON: JSON,
+  setInterval: function (f) { m.ticks.push(f); }, tizen: tizen, WebSocket: function () { this.close = function () {}; },
   XMLHttpRequest: function () { this.open = this.send = this.abort = function () {}; },
   Uint8Array: Uint8Array, crypto: globalThis.crypto,
   navigator: { userAgent: 'test', getGamepads: function () { return []; } },
   localStorage: { getItem: function () { return null; }, setItem: function () {}, removeItem: function () {} },
   document: { body: { className: '' }, getElementById: mel, hidden: false,
-              addEventListener: function (t, f) { (m.listeners[t] = m.listeners[t] || []).push(f); } }
+              addEventListener: function (t, f) { (m.listeners[t] = m.listeners[t] || []).push(f); },
+              removeEventListener: function (t, f) { m.listeners[t] = (m.listeners[t] || []).filter(function (g) { return g !== f; }); } }
 };
 sb2.window = sb2;
 vm.createContext(sb2);
 registered = {}; exits = 0;
-['securelink.js', 'main.js'].forEach(function (f) {
+['securelink.js', 'kbm.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(tv, f), 'utf8'), sb2, { filename: f });
 });
+var toPc = [];
+var realOnKey = sb2.IzatonKbm.onKey;
+sb2.IzatonKbm.onKey = function (e) { toPc.push(e.code); return realOnKey(e); };
+vm.runInContext(fs.readFileSync(path.join(tv, 'main.js'), 'utf8'), sb2, { filename: 'main.js' });
+function tick() { m.ticks.forEach(function (f) { f(); }); }
+function panelUp() { return mel('hud').className.indexOf('hidden') < 0; }
 function mainKey(o) {
   var e = { code: o.code || '', key: o.key || '', keyCode: o.keyCode, repeat: false, preventDefault: function () {} };
   (m.listeners.keydown || []).forEach(function (f) { f(e); });
   (m.listeners.keyup || []).forEach(function (f) { f(e); });
 }
 check('main.js registers Exit', registered.Exit === 1, registered);
+tick();
+check('keyboard and mouse are on from the start', sb2.IzatonKbm.isOn(), sb2.IzatonKbm.isOn());
+check('the panel is up at start', panelUp(), mel('hud').className);
+toPc = [];
+mainKey({ code: 'ArrowLeft', key: 'ArrowLeft', keyCode: 37 });
+check('with the panel up, arrows move in it (not to the PC)', toPc.length === 0 && panelUp(), toPc);
+mainKey({ code: 'KeyA', key: 'a', keyCode: 65 });
+check('with the panel up, other keyboard keys go to the PC and hide the panel', toPc.join() === 'KeyA' && !panelUp(), [toPc, mel('hud').className]);
+toPc = [];
+mainKey({ code: 'ArrowLeft', key: 'ArrowLeft', keyCode: 37 });
+mainKey({ code: 'Enter', key: 'Enter', keyCode: 13 });
+check('with the panel hidden, arrows and Enter go to the PC', toPc.join() === 'ArrowLeft,Enter' && !panelUp(), toPc);
+toPc = [];
 mainKey(ESC);
-check('Esc on the main panel does not close the app', exits === 0, exits);
+check('Esc goes to the PC and does not close the app', toPc.join() === 'Escape' && exits === 0, [toPc, exits]);
 mainKey({ code: 'Escape', key: 'XF86Exit', keyCode: KEYS.Exit });
 check('a held Esc (Exit) does not close the app', exits === 0, exits);
 mainKey({ code: '', key: 'XF86Back', keyCode: 10009 });
-check('remote Back on the main panel closes the app', exits === 1, exits);
+check('remote Back opens the panel', panelUp() && exits === 0, [mel('hud').className, exits]);
+mainKey({ code: '', key: 'XF86Back', keyCode: 10009 });
+check('remote Back again hides it, the app stays', !panelUp() && exits === 0, [mel('hud').className, exits]);
 mainKey({ code: '', key: 'XF86Exit', keyCode: KEYS.Exit });
-check('remote Exit closes the app', exits === 2, exits);
+check('remote Exit (a held Back) closes the app', exits === 1, exits);
 var pictures = [];
 tizen.tvwindow = { show: function () { pictures.push('show'); }, hide: function () {}, setSource: function (s) { pictures.push('source'); },
                    getSource: function () { return null; } };
 tizen.systeminfo = { getPropertyValue: function (n, ok) { pictures.push(n); } };
 pictures = [];
+toPc = [];
 mainKey({ code: 'Digit2', key: '2', keyCode: 50 });
 mainKey({ code: 'Numpad3', key: '3', keyCode: 51 });
-check('keyboard 1-4 on the main panel do not switch the HDMI input', pictures.length === 0, pictures);
+check('keyboard 1-4 go to the PC, not to the HDMI input', pictures.length === 0 && toPc.join() === 'Digit2,Numpad3', [pictures, toPc]);
 mainKey({ code: '', key: '2', keyCode: 50 });
 check('remote 2 still switches the HDMI input', pictures.length === 1, pictures);
 

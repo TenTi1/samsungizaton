@@ -5,6 +5,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## [Unreleased]
 
 ### Added
+- **Keyboard and mouse always go to the PC** while the Izaton app is open: no Keyboard / Mouse tile or mode any more. Only the remote drives the panel: remote **Back** opens it, arrows and OK move in it, Back hides it, a held Back (Exit) leaves the app. With the panel hidden every keyboard key, arrows/Enter/Esc included, goes to the PC (keyboard 1–4 no longer pick HDMI inputs). Test screens and pairing still get the keys while they're open.
 - **Typing line in the keyboard test**: what you type shows under the keyboard as the TV gives it (repeats included, Backspace deletes), so typing can be checked by eye; the last 200 characters go to probe.log too.
 - **Mouse speed** in the control panel (0.25× to 1.5×, saved as `mouse_speed`; default 0.5×, since 1× felt far too fast). Fractions carry over, so slow movements still move.
 - **Held keys repeat on Windows** like a real keyboard (after 0.5 s, 30 per second): SendInput doesn't repeat by itself, so a held Backspace or arrow acted only once.
