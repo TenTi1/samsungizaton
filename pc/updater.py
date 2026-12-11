@@ -154,6 +154,40 @@ def clean_up(exe):
             pass
 
 
+def same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def in_temp_dir(exe, temp=None):
+    """True when the exe runs from the temp folder: Explorer puts it there when Izaton.exe is
+    double-clicked inside a ZIP, and that copy (with any update made to it) is gone afterwards."""
+    temp = temp or os.environ.get("TEMP") or os.environ.get("TMP")
+    if not temp:
+        return False
+    exe, temp = os.path.normcase(os.path.abspath(exe)), os.path.normcase(os.path.abspath(temp))
+    return exe.startswith(temp.rstrip("\\/") + os.sep)
+
+
+def startup_check(exe, build, installed, exists=os.path.exists, temp=None):
+    """What to tell the user when Izaton starts, from settings.json's "installed" record
+    ({"path", "build"}: the newest Izaton.exe this PC has run or updated to). One of:
+      ("temp", None)          this copy runs from the temp folder (opened inside a ZIP)
+      ("reverted", newest)    this same file was updated to a newer build but holds an older
+                              one again: something put the old file back (antivirus rollback)
+      ("other_copy", newest)  a newer Izaton.exe is in another folder: an old copy was opened
+      ("ok", None)
+    """
+    if in_temp_dir(exe, temp):
+        return "temp", None
+    if isinstance(installed, dict) and build and isinstance(installed.get("build"), int) and installed["build"] > build:
+        path = installed.get("path") or ""
+        if path and same_path(path, exe):
+            return "reverted", installed
+        if path and exists(path):
+            return "other_copy", installed
+    return "ok", None
+
+
 def relaunch(exe, args):
     """Starts the new exe as a fresh process (a PyInstaller one-file exe started from another
     one would otherwise reuse its unpacked files)."""
