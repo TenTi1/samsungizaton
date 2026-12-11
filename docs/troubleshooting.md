@@ -45,3 +45,11 @@ Izaton keeps running without it (keyboard, mouse and microphone work), but it ca
 - **Developer Mode** must be on, with **Host PC IP** set to the PC you install from. Restart the TV after changing it.
 - **"Author certificate not match"** when updating means the installed copy was signed with a different certificate. Uninstall Padthru from the TV first, then install again.
 - Keep installing from the same PC and tool, so the same certificate is reused.
+
+## After updating, the old version of Izaton.exe opens again
+
+Izaton updates the exact Izaton.exe file it runs from. When it starts it logs `Izaton build N started from <path>` in `%LOCALAPPDATA%\Izaton\padthru.log`, and it warns in three cases:
+
+- **"This is an old copy"**: you opened another Izaton.exe (for example a second download in *Downloads*) than the one you updated. Click **Yes** to open the updated one, and delete the old copy. The *Start with Windows* shortcut is moved to the updated copy by itself.
+- **"Running from a temporary folder"**: Izaton.exe was opened straight from inside the ZIP. Windows deletes that copy, so the update is lost. Extract Izaton.exe to a normal folder first.
+- **"This file is build N again"**: the file was updated, then something put the old one back, usually antivirus (Kaspersky's rollback). Add the whole folder to its exclusions (see [antivirus.md](antivirus.md)) and update again.

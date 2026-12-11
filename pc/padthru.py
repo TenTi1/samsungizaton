@@ -1516,13 +1516,20 @@ def run_tray(bridge):
         if not getattr(sys, "frozen", False):
             set_phase("error", f"Build {rel['build']} is out. This copy runs from source: use git pull.")
             return
+        exe = sys.executable
+        if updater.in_temp_dir(exe):
+            set_phase("error", "Izaton runs from a ZIP/temp folder. Extract it first.")
+            message_box(TEMP_COPY_TEXT, error=True)
+            return
         upd["busy"] = True
         set_phase("downloading")
-        exe = sys.executable
         try:
             new = updater.download(rel, load_settings().get("update_token") or "", os.path.splitext(exe)[0] + ".new.exe")
             updater.swap_in(new, exe)
-            log.info("updated to %s, restarting", rel["tag"])
+            # Remembered so that a later start can tell when an old Izaton.exe runs instead:
+            # another copy, or this file put back by antivirus (updater.startup_check).
+            save_settings(installed={"path": exe, "build": rel["build"]})
+            log.info("updated %s to %s, restarting", exe, rel["tag"])
             updater.relaunch(exe, ["--updated"])
         except (updater.UpdateError, OSError) as e:
             upd["busy"] = False
@@ -1680,6 +1687,59 @@ def wait_for_port(port, secs=20.0):
                 pass
         time.sleep(0.5)
 
+TEMP_COPY_TEXT = (f"{APP} is running from a temporary folder, probably straight from inside the ZIP file. "
+                  f"Windows deletes that copy, so updates made to it are lost and the old version opens again.\n\n"
+                  f"Extract Izaton.exe to a normal folder (for example your Desktop or Documents), "
+                  f"run it from there and update again.")
+
+
+def check_exe_copy():
+    """Run at start by the Windows exe. Logs which build runs from where and warns when an old
+    Izaton.exe runs although a newer one exists (updater.startup_check). True if the newer one
+    was started instead, and this one should quit."""
+    import updater
+    exe = sys.executable
+    log.info("%s build %s started from %s", APP, updater.BUILD or "dev", exe)
+    installed = load_settings().get("installed")
+    what, newest = updater.startup_check(exe, updater.BUILD, installed)
+    if what == "temp":
+        log.warning("running from the temp folder (opened inside a ZIP?): updates won't stick")
+        threading.Thread(target=message_box, args=(TEMP_COPY_TEXT,), name="temp-copy", daemon=True).start()
+        return False
+    if what == "reverted":
+        log.warning("this file was updated to build %s but holds build %s again: antivirus rollback?",
+                    newest["build"], updater.BUILD)
+        text = (f"{APP} was updated to build {newest['build']}, but this file is build {updater.BUILD} again. "
+                f"Something put the old file back, most likely your antivirus (Kaspersky can roll back "
+                f"files it doesn't trust).\n\nAdd the folder\n{os.path.dirname(exe)}\nto your antivirus "
+                f"exclusions (not just the file), then click Update again.")
+        threading.Thread(target=message_box, args=(text,), name="reverted", daemon=True).start()
+        return False
+    if what == "other_copy":
+        log.warning("a newer Izaton (build %s) is at %s; this old copy is build %s",
+                    newest["build"], newest["path"], updater.BUILD)
+        if message_box(f"This is an old copy of {APP} (build {updater.BUILD}):\n{exe}\n\n"
+                       f"The updated one (build {newest['build']}) is here:\n{newest['path']}\n\n"
+                       f"Open the updated one instead? (Then delete this old copy, or use the other "
+                       f"one from now on.)", yes_no=True):
+            try:
+                updater.relaunch(newest["path"], [])
+                return True
+            except OSError as e:
+                log.error("could not start %s: %s", newest["path"], e)
+        return False
+    if updater.BUILD and (not isinstance(installed, dict) or installed.get("path") != exe
+                          or installed.get("build") != updater.BUILD):
+        moved = isinstance(installed, dict) and installed.get("path") and not updater.same_path(installed["path"], exe)
+        save_settings(installed={"path": exe, "build": updater.BUILD})  # the newest copy so far
+        if moved and autostart_enabled():
+            try:  # the Startup shortcut may still start the old copy: point it at this one
+                set_autostart(True)
+            except Exception as e:  # noqa: BLE001
+                log.warning("start with Windows: could not update the shortcut: %s", e)
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser(prog="padthru", description=f"{APP} {VERSION} PC app ({REPO_URL})")
     ap.add_argument("--console", action="store_true", help="Windows: no tray icon, log to the console")
@@ -1712,6 +1772,8 @@ def main():
         save_paired({})
         log.info("forgot all paired TVs (%s)", PAIRED_PATH)
         return 0
+    if getattr(sys, "frozen", False) and IS_WINDOWS and not args.console and check_exe_copy():
+        return 0  # the newer Izaton.exe was started instead of this old copy
     settings = load_settings()
     pad_mode = args.pad or settings.get("pad")
     if pad_mode not in PAD_MODES:

@@ -109,6 +109,26 @@ check(os.path.exists(updater.old_path(exe)) and not os.path.exists(new), "the ol
 updater.clean_up(exe)
 check(not os.path.exists(updater.old_path(exe)), "the new exe removes Izaton.old.exe")
 
+print("== start-up check (old copy, antivirus rollback, ZIP)")
+desk = os.path.join(tmp, "Desktop", "Izaton.exe")
+dl = os.path.join(tmp, "Downloads", "Izaton.exe")
+temp = os.path.join(tmp, "Temp")
+newest = {"path": desk, "build": 9}
+only_desk = lambda p: updater.same_path(p, desk)  # noqa: E731
+check(updater.startup_check(desk, 9, newest, only_desk, temp) == ("ok", None), "the updated exe starts quietly")
+check(updater.startup_check(desk, 7, newest, only_desk, temp) == ("reverted", newest),
+      "an updated file that holds an old build again is noticed (antivirus rollback)")
+check(updater.startup_check(dl, 7, newest, only_desk, temp) == ("other_copy", newest),
+      "an old copy in another folder points to the updated one")
+check(updater.startup_check(dl, 7, {"path": os.path.join(tmp, "gone.exe"), "build": 9}, only_desk, temp)
+      == ("ok", None), "a newer copy that was deleted is ignored")
+check(updater.startup_check(dl, 9, newest, only_desk, temp) == ("ok", None), "the same build elsewhere is fine")
+check(updater.startup_check(dl, 0, newest, only_desk, temp) == ("ok", None), "a local build (0) isn't warned")
+check(updater.startup_check(dl, 7, None, only_desk, temp) == ("ok", None), "no record: nothing to say")
+check(updater.startup_check(os.path.join(temp, "Temp1_izaton.zip", "Izaton.exe"), 9, newest, only_desk, temp)
+      == ("temp", None), "an exe opened inside a ZIP (temp folder) is noticed")
+check(not updater.in_temp_dir(os.path.join(tmp, "Temporary", "Izaton.exe"), temp), "a look-alike folder isn't temp")
+
 server.shutdown()
 print("\n%s" % ("all passed" if not failures else "%d FAILED" % len(failures)))
 sys.exit(1 if failures else 0)

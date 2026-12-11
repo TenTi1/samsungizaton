@@ -43,6 +43,9 @@ jobs:
       - name: Microphone from the TV (fake sound card; the real TV app in Node.js)
         run: python -I tests/microphone.py
 
+      - name: Izaton.exe updates (fake GitHub; old copies, rollback, ZIP)
+        run: python -I tests/updater.py
+
       - name: Build padthru-linux.pyz
         run: python tools/build_pyz.py
 
